@@ -207,7 +207,7 @@ export function ReferenceNoteEditor({
     return () => {
       image.onload = null;
     };
-  }, [mode, open, paperFile?.file_name, paperUrl, redraw]);
+  }, [mode, open, paperFile, paperUrl, redraw]);
 
   useEffect(() => {
     let active = true;
@@ -467,7 +467,8 @@ export function ReferenceNoteEditor({
           <SheetDescription>
             {translate("crm.entity360.resume.readable.noteDescription", {
               _: "Write only what the reference said.",
-            })} Notes and pictures stay private to your account.
+            })}{" "}
+            Notes and pictures stay private to your account.
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-3 px-4 pb-4 md:px-6">
