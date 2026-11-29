@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, PointerEvent, ReactElement } from "react";
-import {
-  useDataProvider,
-  useGetList,
-  useNotify,
-  useRefresh,
-  useTranslate,
-} from "ra-core";
+import { useDataProvider, useNotify, useRefresh, useTranslate } from "ra-core";
 import { Eraser, PenLine, RotateCcw, Upload } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -29,7 +23,12 @@ import {
   validateReferencePaperImageType,
   replaceReferencePaperFile,
 } from "../providers/referencePaperNotes";
-import type { EntityFileSummary, ReferenceLinkSummary } from "../types";
+import type { ReferenceLinkSummary } from "../types";
+import {
+  isReferenceHandwritingFile,
+  makeReferencePaperNoteFile,
+  useReferencePaperNote,
+} from "./referencePaperNote";
 
 type NoteEntryMode = "type" | "pen" | "upload";
 type PenColour = "#111827" | "#1d4ed8" | "#dc2626";
@@ -149,20 +148,12 @@ export function ReferenceNoteEditor({
   const [isSaving, setIsSaving] = useState(false);
   const [status, setStatus] = useState("");
   const [pendingLargeFile, setPendingLargeFile] = useState<File | null>(null);
-  const [paperUrl, setPaperUrl] = useState<string | null>(null);
   const [hasBackground, setHasBackground] = useState(false);
 
-  const { data: paperFiles = [], refetch: refetchPaperFiles } =
-    useGetList<EntityFileSummary>(
-      "entity_files_summary",
-      {
-        filter: { target_type: "reference", target_id: link.reference_id },
-        sort: { field: "created_at", order: "DESC" },
-        pagination: { page: 1, perPage: 10 },
-      },
-      { enabled: open },
-    );
-  const paperFile = paperFiles[0] ?? null;
+  const { paperFile, paperUrl, refetchPaperFiles } = useReferencePaperNote(
+    link,
+    open,
+  );
 
   const redraw = useCallback(() => {
     if (canvasRef.current)
@@ -191,7 +182,8 @@ export function ReferenceNoteEditor({
       !open ||
       mode !== "pen" ||
       !paperUrl ||
-      !paperFile?.file_name.startsWith("handwriting-")
+      !paperFile ||
+      !isReferenceHandwritingFile(paperFile)
     ) {
       backgroundImageRef.current = null;
       setHasBackground(false);
@@ -209,29 +201,6 @@ export function ReferenceNoteEditor({
       image.onload = null;
     };
   }, [mode, open, paperFile, paperUrl, redraw]);
-
-  useEffect(() => {
-    let active = true;
-    if (!open || !paperFile) {
-      setPaperUrl(null);
-      return;
-    }
-    void dataProvider
-      .signEntityFileUrl({
-        storagePath: paperFile.storage_path,
-        fileName: paperFile.file_name,
-        inline: true,
-      })
-      .then((url) => {
-        if (active) setPaperUrl(url);
-      })
-      .catch(() => {
-        if (active) setPaperUrl(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [dataProvider, open, paperFile]);
 
   useEffect(() => {
     if (open && !noteDirty.current) setNote(link.what_they_said ?? "");
@@ -287,12 +256,17 @@ export function ReferenceNoteEditor({
     }
     setIsSaving(true);
     try {
+      const paperNoteFile = makeReferencePaperNoteFile(
+        file,
+        link.reference_id,
+        mode === "pen" ? "handwriting" : "upload",
+      );
       await replaceReferencePaperFile(
         () =>
           dataProvider.uploadEntityFile({
             targetType: "reference",
             targetId: link.reference_id,
-            file,
+            file: paperNoteFile,
             visibility: "shared",
           }),
         paperFile
@@ -708,7 +682,7 @@ export function ReferenceNoteEditor({
                 className="max-h-48 w-full rounded object-contain"
               />
               <div className="mt-3 flex flex-wrap gap-2">
-                {paperFile.file_name.startsWith("handwriting-") ? (
+                {isReferenceHandwritingFile(paperFile) ? (
                   <Button
                     type="button"
                     variant="outline"

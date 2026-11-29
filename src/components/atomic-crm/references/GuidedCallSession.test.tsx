@@ -71,6 +71,7 @@ const createFakeDataProvider = () => {
         },
       ),
       getList: vi.fn(async () => ({ data: [], total: 0 })),
+      signEntityFileUrl: vi.fn().mockResolvedValue("blob:paper"),
     } as unknown as CrmDataProvider,
     getCalls: () => calls,
   };
@@ -220,5 +221,30 @@ describe("GuidedCallSession responsive layout (AC-11)", () => {
       if (r.width > 0 && r.right > maxRight) maxRight = r.right;
     });
     expect(maxRight).toBeLessThanOrEqual(rect.right + 1);
+  });
+});
+
+describe("GuidedCallSession — shared Notes entry point", () => {
+  it("opens the three-way Notes editor from call mode", async () => {
+    const { dataProvider } = createFakeDataProvider();
+    const screen = await renderWithRouter(
+      "/references/1?call=123&step=1",
+      links,
+      dataProvider,
+    );
+
+    await screen.getByRole("button", { name: "Notes", exact: true }).click();
+
+    await expect
+      .element(screen.getByRole("tab", { name: "Type", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("tab", { name: "Write with pen", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("tab", { name: "Upload paper notes", exact: true }),
+      )
+      .toBeVisible();
   });
 });

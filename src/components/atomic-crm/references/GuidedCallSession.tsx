@@ -18,6 +18,7 @@ import { useCallSession } from "./useCallSession";
 import { countOtherConversations } from "./repeatRecognition";
 import { useReferenceLinks } from "./useReferenceLinks";
 import { ReferencePhoneActions } from "./ReferencePhoneActions";
+import { ReferenceNoteEditor } from "./ReferenceNoteEditor";
 
 /**
  * Guided Call mode session — one question at a time, saved per answer.
@@ -53,6 +54,7 @@ export const GuidedCallSession = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isFirstSave, setIsFirstSave] = useState(true);
   const [showWrapUp, setShowWrapUp] = useState(false);
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
 
   const { links: allLinks, isPending: linksPending } = useReferenceLinks(
     link?.reference_id,
@@ -176,6 +178,14 @@ export const GuidedCallSession = ({
               referenceLink={link}
             />
           ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 self-start"
+            onClick={() => setIsNotesOpen(true)}
+          >
+            Notes
+          </Button>
         </SheetHeader>
 
         <div className="p-4 flex flex-col gap-6">
@@ -372,6 +382,12 @@ export const GuidedCallSession = ({
           )}
         </div>
       </SheetContent>
+      <ReferenceNoteEditor
+        link={link}
+        referenceName={link.reference_name_en ?? "reference"}
+        open={isNotesOpen}
+        onOpenChange={setIsNotesOpen}
+      />
     </Sheet>
   );
 };

@@ -14,6 +14,7 @@ import type { CallStatus, ReferenceLinkSummary } from "../types";
 import type { CrmDataProvider } from "../providers/types";
 import { CALL_STATUS_DESCRIPTORS } from "./callStatus";
 import { getQuestionsForRelationship } from "./relationshipQuestions";
+import { ReferenceNoteEditor } from "./ReferenceNoteEditor";
 
 /**
  * Mid-call capture (§5c, NFR-1). This is used with a phone against one ear, so
@@ -47,6 +48,7 @@ export const CallCaptureSheet = ({
   const [note, setNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [areQuestionsOpen, setAreQuestionsOpen] = useState(false);
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
 
   const handleSave = async () => {
     if (isSaving) return;
@@ -204,11 +206,21 @@ export const CallCaptureSheet = ({
           </div>
 
           <div>
-            <label htmlFor="what-they-said" className="text-sm font-medium">
-              {translate("crm.references.call.whatTheySaid", {
-                _: returnFromCall ? "Note (optional)" : "What they said",
-              })}
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="what-they-said" className="text-sm font-medium">
+                {translate("crm.references.call.whatTheySaid", {
+                  _: returnFromCall ? "Note (optional)" : "What they said",
+                })}
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => setIsNotesOpen(true)}
+              >
+                Notes
+              </Button>
+            </div>
             <Textarea
               id="what-they-said"
               value={note}
@@ -260,6 +272,12 @@ export const CallCaptureSheet = ({
           ) : null}
         </div>
       </SheetContent>
+      <ReferenceNoteEditor
+        link={link}
+        referenceName={link.reference_name_en ?? subject ?? "reference"}
+        open={isNotesOpen}
+        onOpenChange={setIsNotesOpen}
+      />
     </Sheet>
   );
 };

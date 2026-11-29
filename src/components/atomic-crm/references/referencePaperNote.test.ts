@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+
+import type { EntityFileSummary } from "../types";
+import {
+  isReferencePaperNoteFile,
+  makeReferencePaperNoteFile,
+  selectReferencePaperNoteFile,
+} from "./referencePaperNote";
+
+const file = (overrides: Partial<EntityFileSummary>): EntityFileSummary => ({
+  id: 1,
+  account_id: 1,
+  target_type: "reference",
+  target_id: 42,
+  storage_path: "1/reference/42/file.png",
+  file_name: "paper.png",
+  mime_type: "image/png",
+  size_bytes: 100,
+  visibility: "shared",
+  created_at: "2026-01-01T00:00:00.000Z",
+  ...overrides,
+});
+
+describe("reference paper note file selection", () => {
+  it("ignores a newer ordinary image when selecting the saved paper note", () => {
+    const paper = file({
+      id: 10,
+      file_name: "reference-paper-note-upload-42-1.png",
+      created_at: "2026-11-29T21:30:01.000Z",
+    });
+    const ordinary = file({
+      id: 11,
+      file_name: "ordinary.png",
+      created_at: "2026-11-29T21:30:02.000Z",
+    });
+
+    expect(selectReferencePaperNoteFile([ordinary, paper])).toBe(paper);
+    expect(isReferencePaperNoteFile(ordinary)).toBe(false);
+  });
+
+  it("keeps a pre-discriminator uploaded paper note visible", () => {
+    const legacy = file({ file_name: "phone-camera.jpg" });
+
+    expect(isReferencePaperNoteFile(legacy)).toBe(true);
+    expect(selectReferencePaperNoteFile([legacy])).toBe(legacy);
+  });
+
+  it("gives new uploads a durable paper-note filename", () => {
+    const upload = makeReferencePaperNoteFile(
+      new File(["image"], "camera.jpg", { type: "image/jpeg" }),
+      42,
+    );
+
+    expect(upload.name).toMatch(/^reference-paper-note-upload-42-\d+\.jpg$/u);
+    expect(upload.type).toBe("image/jpeg");
+  });
+});
