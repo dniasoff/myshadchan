@@ -204,6 +204,30 @@ test("every reference call opens one picture-only Notes box", async ({
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Cancel" }).click();
+
+  // The phone action opens the bottom call-capture sheet. Its Notes action
+  // must reach the same shared editor at the narrow Galaxy-sized viewport.
+  await page
+    .getByRole("button", { name: "Log call", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Notes", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await expect(
+    page.getByRole("tab", { name: "Upload paper notes", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Write with pen", exact: true }).click();
+  const callCanvas = page.getByLabel("Handwriting canvas");
+  await expect(callCanvas).toBeVisible();
+  await expect(callCanvas).toHaveCSS("touch-action", "none");
+  await expect(
+    page.getByRole("button", { name: "Save picture", exact: true }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await page
     .getByRole("button", { name: /Open note for Mr Unlinked Gold/ })
     .click();

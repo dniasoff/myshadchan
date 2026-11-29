@@ -52,6 +52,8 @@ const renderCallCaptureSheet = async (
   );
   const dataProvider = {
     logReferenceCall,
+    getList: vi.fn(async () => ({ data: [], total: 0 })),
+    signEntityFileUrl: vi.fn().mockResolvedValue("blob:paper"),
     ...dataProviderOverrides,
   } as unknown as CrmDataProvider;
   const onOpenChange = vi.fn();
@@ -196,6 +198,26 @@ describe("CallCaptureSheet — questions toggle label (review fix F5)", () => {
     await expect
       .element(screen.getByText("Show questions"))
       .not.toBeInTheDocument();
+  });
+});
+
+describe("CallCaptureSheet — shared Notes entry point", () => {
+  it("opens the three-way Notes editor from the phone call sheet", async () => {
+    const { screen } = await renderCallCaptureSheet(buildLink());
+
+    await screen.getByRole("button", { name: "Notes", exact: true }).click();
+
+    await expect
+      .element(screen.getByRole("tab", { name: "Type", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("tab", { name: "Write with pen", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("tab", { name: "Upload paper notes", exact: true }),
+      )
+      .toBeVisible();
   });
 });
 

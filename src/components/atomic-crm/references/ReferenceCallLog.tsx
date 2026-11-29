@@ -8,6 +8,7 @@ import type { ReferenceLinkSummary } from "../types";
 import { CallStatusChip } from "./CallStatusChip";
 import { CallCaptureSheet } from "./CallCaptureSheet";
 import { GuidedCallSession } from "./GuidedCallSession";
+import { ReferencePaperNotePreview } from "./ReferencePaperNotePreview";
 import { sortConversationLog } from "./callStatus";
 import { useCallSession } from "./useCallSession";
 
@@ -76,6 +77,8 @@ const LinkCard = ({
             })}
           </p>
         )}
+
+        <ReferencePaperNotePreview link={link} />
 
         {log.length > 0 ? (
           <details className="text-sm">
