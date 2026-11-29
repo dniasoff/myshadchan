@@ -314,3 +314,45 @@ test.describe("Share-target completion (Story 10.1)", () => {
     await expect(page.getByText(sharedText)).toBeVisible();
   });
 });
+
+test.describe("WhatsApp picture footer handling", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("keeps a picture-backed footer capture saved without a retry", async ({
+    page,
+    createMember,
+    createSingle,
+    signIn,
+  }) => {
+    const member = await createMember({
+      first_name: "Ronit",
+      last_name: "PictureFooter",
+      email: `e2e-share-footer-${Date.now()}@example.com`,
+    });
+    await createSingle({ member, first_name_en: "Tamar E2E" });
+    await signIn(page, member.email!);
+
+    const shareKey = randomUUID();
+    await seedSharedPhoto(page, shareKey);
+    await page.goto(
+      `${APP_URL}/#/share?shareKey=${shareKey}&text=${encodeURIComponent(
+        "Photo from Ronit\nSent from WhatsApp",
+      )}&url=${encodeURIComponent("https://wa.me/972501234567")}`,
+    );
+
+    await expect(
+      page.getByText(
+        "This message has no resume text. The resume is in the picture.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(
+      0,
+    );
+
+    await page
+      .getByRole("button", { name: "Skip — drop it in my Inbox" })
+      .click();
+    await expect(page).toHaveURL(/#\/inbox_items/);
+    await expect(page.getByText("Photo from Ronit")).toBeVisible();
+  });
+});

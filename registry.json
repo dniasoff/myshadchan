@@ -936,6 +936,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/references/ReferenceNoteEditor.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/references/ReferenceMergeCollision.tsx",
           "type": "registry:component"
         },
@@ -993,6 +997,10 @@
         },
         {
           "path": "src/components/atomic-crm/providers/resumePhotoIdempotency.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/providers/referencePaperNotes.ts",
           "type": "registry:component"
         },
         {

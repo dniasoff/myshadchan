@@ -23,6 +23,7 @@ import {
 } from "../resumes/resumeReadRequest";
 import type { ResumeReadOutcome } from "../providers/commons/rereadWorkerClient";
 import { suggestedByPhoneForName } from "./suggestedBy";
+import { hasResumeLikeText } from "./whatsappText";
 import {
   acquireResolutionLock,
   conditionalInboxUpdate,
@@ -844,6 +845,12 @@ export function useResolveInboxItem() {
     },
     ownerAttemptId: string,
   ): Promise<InboxItem | null> => {
+    // A WhatsApp picture with only its share footer is a resume image, not a
+    // person photo. Keep it in private Files; the Resume tab still exposes
+    // the explicit "Use this picture as Photo" action.
+    if (item.raw_text?.trim() && !hasResumeLikeText(item.raw_text)) {
+      return null;
+    }
     if (progress.picture_photo_created) return null;
     const candidate = pictures.find((attachment) => {
       const mimeType = (attachment.type ?? "").trim().toLowerCase();

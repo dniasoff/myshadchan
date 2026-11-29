@@ -47,6 +47,8 @@ const parsedResume = {
   sections: { learningHistory: [], references: [] },
   rawDraft: null,
 };
+const resumeLikeShareText =
+  "Sarah Cohen Age 24 Height 5'5 Location Brooklyn Education Seminary and college";
 
 const renderShareTarget = async (
   initialEntries = ["/share?text=hello"],
@@ -306,7 +308,9 @@ describe("Android share target", () => {
   it("files the raw capture after a failed automatic read without reparsing", async () => {
     parseResume.mockRejectedValueOnce(new Error("temporary model timeout"));
     const { screen } = await renderShareTarget([
-      "/share?text=failed-read&shareKey=failed-read-save",
+      "/share?text=" +
+        encodeURIComponent(resumeLikeShareText) +
+        "&shareKey=failed-read-save",
     ]);
 
     await expect.poll(() => parseResume.mock.calls.length).toBe(1);
@@ -317,6 +321,37 @@ describe("Android share target", () => {
     await screen.getByRole("button", { name: "Save & review" }).click();
 
     expect(parseResume).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a picture footer without reading it or offering Try again", async () => {
+    const { screen, create } = await renderShareTarget([
+      "/share?text=" +
+        encodeURIComponent("Photo from Ronit\nSent from WhatsApp") +
+        "&url=" +
+        encodeURIComponent("https://wa.me/972501234567"),
+    ]);
+
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save & review" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
+    expect(parseResume).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith(
+      "inbox_items",
+      expect.objectContaining({
+        data: expect.objectContaining({
+          raw_text:
+            "Photo from Ronit\nSent from WhatsApp\nhttps://wa.me/972501234567",
+        }),
+      }),
+    );
   });
 
   it("surfaces a recovery failure when the row cannot retain an orphan path", async () => {
@@ -405,7 +440,9 @@ describe("Android share target", () => {
     });
 
     const { screen, update } = await renderShareTarget([
-      "/share?text=hello&shareKey=source-change",
+      "/share?text=" +
+        encodeURIComponent(resumeLikeShareText) +
+        "&shareKey=source-change",
     ]);
     await expect.poll(() => parseResume.mock.calls.length).toBe(1);
     await screen.getByRole("tab", { name: /WhatsApp/ }).click();
