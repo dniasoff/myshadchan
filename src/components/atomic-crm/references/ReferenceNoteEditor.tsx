@@ -230,13 +230,7 @@ export function ReferenceNoteEditor({
     return () => {
       active = false;
     };
-  }, [
-    dataProvider,
-    open,
-    paperFile?.file_name,
-    paperFile?.id,
-    paperFile?.storage_path,
-  ]);
+  }, [dataProvider, open, paperFile]);
 
   useEffect(() => {
     if (open && !noteDirty.current) setNote(link.what_they_said ?? "");
