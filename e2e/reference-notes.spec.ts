@@ -130,6 +130,7 @@ test("every reference call opens one picture-only Notes box", async ({
 
   await signIn(page, member.email!);
   await page.goto(`${APP_URL}/#/shidduchim/${shidduch.id}/resume`);
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await page
     .getByRole("button", { name: /Open note for Mrs Devora Gold/ })
@@ -143,11 +144,54 @@ test("every reference call opens one picture-only Notes box", async ({
     page.getByRole("tab", { name: "Upload paper notes" }),
   ).toBeVisible();
 
+  for (const label of ["Type", "Write with pen", "Upload paper notes"]) {
+    const button = page.getByRole("tab", { name: label });
+    await expect(button).toHaveCSS("min-height", "44px");
+    await expect
+      .poll(() =>
+        button.evaluate((element) => {
+          const buttonElement = element as unknown as {
+            getBoundingClientRect: () => { height: number };
+            scrollWidth: number;
+            clientWidth: number;
+            scrollHeight: number;
+            clientHeight: number;
+          };
+          const rect = buttonElement.getBoundingClientRect();
+          return (
+            rect.height >= 44 &&
+            buttonElement.scrollWidth <= buttonElement.clientWidth &&
+            buttonElement.scrollHeight <= buttonElement.clientHeight
+          );
+        }),
+      )
+      .toBe(true);
+  }
+
   await page.getByRole("tab", { name: "Write with pen" }).click();
   await expect(page.getByLabel("Handwriting canvas")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save picture" }),
   ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.getByRole("button", { name: "Save picture" }).evaluate((element) => {
+        const buttonElement = element as unknown as {
+          getBoundingClientRect: () => { height: number };
+          scrollWidth: number;
+          clientWidth: number;
+          scrollHeight: number;
+          clientHeight: number;
+        };
+        const rect = buttonElement.getBoundingClientRect();
+        return (
+          rect.height >= 44 &&
+          buttonElement.scrollWidth <= buttonElement.clientWidth &&
+          buttonElement.scrollHeight <= buttonElement.clientHeight
+        );
+      }),
+    )
+    .toBe(true);
   await expect(
     page.getByText(/Nothing is read or converted to text/),
   ).toHaveCount(0);

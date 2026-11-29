@@ -485,7 +485,7 @@ export function ReferenceNoteEditor({
           <div
             role="tablist"
             aria-label="Note entry method"
-            className="grid grid-cols-3 gap-2"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-3"
           >
             {(["type", "pen", "upload"] as const).map((entryMode) => (
               <Button
@@ -494,7 +494,7 @@ export function ReferenceNoteEditor({
                 variant={mode === entryMode ? "default" : "outline"}
                 role="tab"
                 aria-selected={mode === entryMode}
-                className="min-h-11"
+                className="min-h-11 whitespace-normal text-center"
                 onClick={() => setMode(entryMode)}
               >
                 {entryMode === "type"
@@ -589,11 +589,11 @@ export function ReferenceNoteEditor({
                   </Button>
                 ))}
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11"
+                  className="min-h-11 whitespace-normal text-center"
                   disabled={strokes.length === 0}
                   onClick={undo}
                 >
@@ -603,7 +603,7 @@ export function ReferenceNoteEditor({
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11"
+                  className="min-h-11 whitespace-normal text-center"
                   disabled={strokes.length === 0 && !hasBackground}
                   onClick={clear}
                 >
@@ -612,7 +612,7 @@ export function ReferenceNoteEditor({
                 </Button>
                 <Button
                   type="button"
-                  className="min-h-11"
+                  className="min-h-11 whitespace-normal text-center"
                   disabled={isSaving}
                   onClick={() => void savePenPicture()}
                 >

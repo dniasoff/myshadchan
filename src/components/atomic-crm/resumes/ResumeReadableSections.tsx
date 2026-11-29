@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { useDataProvider, useGetList, useNotify, useTranslate } from "ra-core";
+import type { Identifier } from "ra-core";
 import { MessageSquare, StickyNote } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -691,6 +692,7 @@ function UnlinkedReferenceResumeCard({
   const [isResolving, setIsResolving] = useState(false);
   const noteTriggerRef = useRef<HTMLButtonElement>(null);
   const didOpenNote = useRef(false);
+  const createdReferenceId = useRef<Identifier | null>(null);
 
   useEffect(() => {
     if (isNoteOpen) {
@@ -709,18 +711,25 @@ function UnlinkedReferenceResumeCard({
     if (isResolving) return;
     setIsResolving(true);
     try {
-      const created = await dataProvider.createReferenceForShidduch({
-        shidduchim_id: shidduchId,
-        name_en: reference.name,
-        relationship: reference.relationship ?? null,
-        phone: reference.phone ?? null,
-      });
+      let referenceId = createdReferenceId.current;
+      if (referenceId === null) {
+        const created = await dataProvider.createReferenceForShidduch({
+          shidduchim_id: shidduchId,
+          name_en: reference.name,
+          relationship: reference.relationship ?? null,
+          phone: reference.phone ?? null,
+        });
+        referenceId = created.id;
+        // Cache the committed RPC result before fetching the link. If that
+        // fetch fails, a retry must only look up the link, never create again.
+        createdReferenceId.current = referenceId;
+      }
       const { data: links } = await dataProvider.getList<ReferenceLinkSummary>(
         "reference_links",
         {
           filter: {
             shidduchim_id: shidduchId,
-            reference_id: created.id,
+            reference_id: referenceId,
           },
           pagination: { page: 1, perPage: 1 },
           sort: { field: "created_at", order: "DESC" },

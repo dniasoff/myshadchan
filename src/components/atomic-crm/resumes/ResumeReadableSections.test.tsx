@@ -1432,6 +1432,55 @@ describe("ResumeReadableSections", () => {
     );
   });
 
+  it("retries the link lookup without creating a second person", async () => {
+    const { screen, dataProvider, getList } = await renderSections({
+      withLinks: false,
+      sections: {
+        learningHistory: [],
+        references: [
+          {
+            name: "Retry Gold",
+            relationship: "Neighbor",
+            phone: "555-0102",
+          },
+        ],
+        additionalSections: [],
+      },
+    });
+    const createReference = vi.spyOn(
+      dataProvider,
+      "createReferenceForShidduch",
+    );
+    getList.mockRestore();
+    const originalGetList = dataProvider.getList.bind(dataProvider);
+    const getListWithFailure = vi.spyOn(dataProvider, "getList");
+    let shouldFailLinkLookup = true;
+    getListWithFailure.mockImplementation(async (resource, params) => {
+      const filter = (params as { filter?: { reference_id?: number } }).filter;
+      if (
+        resource === "reference_links" &&
+        filter?.reference_id !== undefined &&
+        shouldFailLinkLookup
+      ) {
+        shouldFailLinkLookup = false;
+        throw new Error("Temporary link lookup failure");
+      }
+      return originalGetList(resource, params);
+    });
+
+    const noteButton = screen.getByRole("button", {
+      name: "Open note for Retry Gold",
+    });
+    await noteButton.click();
+    await expect.poll(() => createReference.mock.calls.length).toBe(1);
+    await noteButton.click();
+
+    await expect
+      .element(screen.getByRole("textbox", { name: "What Retry Gold said" }))
+      .toBeInTheDocument();
+    expect(createReference).toHaveBeenCalledTimes(1);
+  });
+
   it("uses linked rows as the source of truth and renders extra Diligence links", async () => {
     const { screen, getList } = await renderSections({
       addManualLink: true,
