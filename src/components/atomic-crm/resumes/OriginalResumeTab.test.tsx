@@ -34,13 +34,14 @@ vi.mock("../inbox/useParseResume", () => ({
 
 const buildCapture = (
   attachments: NonNullable<InboxItem["attachments"]>,
+  rawText = "*Miriam Cohen*\nAge: 24\nHeight: 5'5\"\nLocation: Brooklyn\nEducation: Seminary and college",
 ): InboxItem =>
   ({
     id: 42,
     account_id: 1,
     created_at: "2026-01-01T00:00:00Z",
     source: "whatsapp",
-    raw_text: "*Miriam Cohen*\nBrooklyn",
+    raw_text: rawText,
     subject: null,
     sender: null,
     sender_needs_confirmation: false,
@@ -153,6 +154,78 @@ describe("OriginalResumeTab WhatsApp picture handling", () => {
         (button) => button.textContent?.trim() === "Use this picture as Photo",
       ),
     ).toHaveLength(0);
+  });
+
+  it("keeps a resume picture private and offers explicit Photo promotion", async () => {
+    signInboxAttachmentUrl.mockReset().mockResolvedValue("fresh-picture-url");
+    const capture = buildCapture(
+      [
+        {
+          path: "1/inbox/42/resume.jpg",
+          src: "expired-picture-url",
+          title: "resume.jpg",
+          type: "image/jpeg",
+        },
+      ],
+      "Photo from Ronit\nSent from WhatsApp\nhttps://wa.me/972501234567",
+    );
+
+    const { screen } = await renderTab(capture);
+
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        screen.getByRole("button", { name: "Use this picture as Photo" }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        screen.getByText(
+          "This picture will be added to Photo automatically when you file it. It stays private in Files until then.",
+        ),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(
+        screen.getByText(
+          "This picture will not be added to Photo automatically. It stays private in Files until you choose to use it as Photo.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not claim a text-only footer is in a picture", async () => {
+    const capture = buildCapture(
+      [],
+      "Photo from Ronit\nSent from WhatsApp\nhttps://wa.me/17327669090",
+    );
+
+    const { screen } = await renderTab(capture);
+
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(
+        screen.getByText("We couldn’t read this text automatically yet."),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Try again" }))
+      .toBeInTheDocument();
   });
 
   it("does not offer Photo promotion for HEIC or WebP captures", async () => {

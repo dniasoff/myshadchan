@@ -36,6 +36,7 @@ import {
   suggestedByPhoneForName,
 } from "./suggestedBy";
 import {
+  hasPictureAttachment,
   hasResumeDocumentAttachment,
   suggestedByNameFromInboxItem,
   suggestedByPhoneFromInboxItem,
@@ -46,7 +47,7 @@ import {
   useParseResume,
   type ParsedResumeResponse,
 } from "./useParseResume";
-import { parseWhatsAppText } from "./whatsappText";
+import { isPureWhatsAppShareFooter, parseWhatsAppText } from "./whatsappText";
 
 const PAGE_ONE = { page: 1, perPage: 1 } as const;
 const SORT_BY_ID = { field: "id", order: "ASC" } as const;
@@ -195,7 +196,7 @@ const LegacyInboxResolveDialog = ({
   const [parsedTextResume, setParsedTextResume] =
     useState<ParsedResumeResponse | null>(null);
   const [textReadState, setTextReadState] = useState<
-    "idle" | "reading" | "saved" | "failed" | "unavailable"
+    "idle" | "reading" | "saved" | "failed" | "unavailable" | "no_resume_text"
   >("idle");
   const textReadAttempt = useRef<Identifier | null>(null);
   const textReadPromise = useRef<Promise<ParsedResumeResponse | null> | null>(
@@ -204,6 +205,10 @@ const LegacyInboxResolveDialog = ({
   const { parse } = useParseResume();
   const textResume =
     Boolean(item.raw_text?.trim()) && !hasResumeDocumentAttachment(item);
+  const hasNoResumeText =
+    textResume &&
+    hasPictureAttachment(item) &&
+    isPureWhatsAppShareFooter(item.raw_text);
   const firstBoldText = textResume
     ? parseWhatsAppText(item.raw_text ?? "").firstBoldText
     : null;
@@ -247,9 +252,13 @@ const LegacyInboxResolveDialog = ({
 
   useEffect(() => {
     if (open && textResume && textReadState === "idle") {
-      void readTextResume();
+      if (hasNoResumeText) {
+        setTextReadState("no_resume_text");
+      } else {
+        void readTextResume();
+      }
     }
-  }, [open, readTextResume, textReadState, textResume]);
+  }, [hasNoResumeText, open, readTextResume, textReadState, textResume]);
 
   // AC 3's inline "+ Add a shadchan" (FR78): the shared helper (review fix
   // F4) keeps the affordance available in this short confirmation form.
@@ -433,6 +442,10 @@ const LegacyInboxResolveDialog = ({
                   Saved from this text. You can review and edit it.
                 </p>
               </>
+            ) : textReadState === "no_resume_text" ? (
+              <p>
+                This message has no resume text. The resume is in the picture.
+              </p>
             ) : textReadState === "unavailable" ? (
               <p>
                 Automatic reading is not available right now. Your original text

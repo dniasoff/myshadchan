@@ -47,6 +47,8 @@ const parsedResume = {
   sections: { learningHistory: [], references: [] },
   rawDraft: null,
 };
+const resumeLikeShareText =
+  "Sarah Cohen Age 24 Height 5'5 Location Brooklyn Education Seminary and college";
 
 const renderShareTarget = async (
   initialEntries = ["/share?text=hello"],
@@ -306,7 +308,9 @@ describe("Android share target", () => {
   it("files the raw capture after a failed automatic read without reparsing", async () => {
     parseResume.mockRejectedValueOnce(new Error("temporary model timeout"));
     const { screen } = await renderShareTarget([
-      "/share?text=failed-read&shareKey=failed-read-save",
+      "/share?text=" +
+        encodeURIComponent(resumeLikeShareText) +
+        "&shareKey=failed-read-save",
     ]);
 
     await expect.poll(() => parseResume.mock.calls.length).toBe(1);
@@ -317,6 +321,124 @@ describe("Android share target", () => {
     await screen.getByRole("button", { name: "Save & review" }).click();
 
     expect(parseResume).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a picture footer without reading it or offering Try again", async () => {
+    installSharedFiles([{ name: "resume.jpg", type: "image/jpeg" }]);
+    uploadToBucket.mockResolvedValue({
+      title: "resume.jpg",
+      type: "image/jpeg",
+      path: "1/inbox/1/resume.jpg",
+      src: "resume.jpg",
+    });
+    const { screen, create } = await renderShareTarget([
+      "/share?text=" +
+        encodeURIComponent("Photo from Ronit\nSent from WhatsApp") +
+        "&url=" +
+        encodeURIComponent("https://wa.me/972501234567") +
+        "&shareKey=picture-footer",
+    ]);
+
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save & review" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
+    expect(parseResume).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith(
+      "inbox_items",
+      expect.objectContaining({
+        data: expect.objectContaining({
+          raw_text:
+            "Photo from Ronit\nSent from WhatsApp\nhttps://wa.me/972501234567",
+        }),
+      }),
+    );
+  });
+
+  it("reads a compact resume even when a picture is shared", async () => {
+    installSharedFiles([{ name: "resume.jpg", type: "image/jpeg" }]);
+    uploadToBucket.mockResolvedValue({
+      title: "resume.jpg",
+      type: "image/jpeg",
+      path: "1/inbox/1/resume.jpg",
+      src: "resume.jpg",
+    });
+    const { screen } = await renderShareTarget([
+      "/share?text=" +
+        encodeURIComponent("Miriam Cohen\nAge: 24\nBrooklyn") +
+        "&shareKey=compact-resume",
+    ]);
+
+    await expect.poll(() => parseResume.mock.calls.length).toBe(1);
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Resume tab saved"))
+      .toBeInTheDocument();
+  });
+
+  it("keeps a two-word resume name with a picture on the normal retry path", async () => {
+    installSharedFiles([{ name: "resume.jpg", type: "image/jpeg" }]);
+    uploadToBucket.mockResolvedValue({
+      title: "resume.jpg",
+      type: "image/jpeg",
+      path: "1/inbox/1/resume.jpg",
+      src: "resume.jpg",
+    });
+    parseResume.mockRejectedValueOnce(new Error("temporary model timeout"));
+    const { screen } = await renderShareTarget([
+      "/share?text=" +
+        encodeURIComponent("Jane Doe") +
+        "&shareKey=short-resume-name",
+    ]);
+
+    await expect.poll(() => parseResume.mock.calls.length).toBe(1);
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("We couldn’t read the text yet."))
+      .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Try again" }))
+      .toBeInTheDocument();
+  });
+
+  it("keeps a text-only footer on the existing read path", async () => {
+    const { screen } = await renderShareTarget([
+      "/share?text=" +
+        encodeURIComponent("Photo from Ronit\nSent from WhatsApp") +
+        "&url=" +
+        encodeURIComponent("https://wa.me/972501234567"),
+    ]);
+
+    await expect.poll(() => parseResume.mock.calls.length).toBe(1);
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Resume tab saved"))
+      .toBeInTheDocument();
   });
 
   it("surfaces a recovery failure when the row cannot retain an orphan path", async () => {
@@ -405,7 +527,9 @@ describe("Android share target", () => {
     });
 
     const { screen, update } = await renderShareTarget([
-      "/share?text=hello&shareKey=source-change",
+      "/share?text=" +
+        encodeURIComponent(resumeLikeShareText) +
+        "&shareKey=source-change",
     ]);
     await expect.poll(() => parseResume.mock.calls.length).toBe(1);
     await screen.getByRole("tab", { name: /WhatsApp/ }).click();
