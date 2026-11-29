@@ -226,8 +226,8 @@ test("every reference call opens one picture-only Notes box", async ({
     page.getByRole("button", { name: "Save picture", exact: true }),
   ).toBeVisible();
 
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page
     .getByRole("button", { name: /Open note for Mr Unlinked Gold/ })
     .click();
