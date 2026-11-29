@@ -389,6 +389,37 @@ describe("Android share target", () => {
       .toBeInTheDocument();
   });
 
+  it("keeps a two-word resume name with a picture on the normal retry path", async () => {
+    installSharedFiles([{ name: "resume.jpg", type: "image/jpeg" }]);
+    uploadToBucket.mockResolvedValue({
+      title: "resume.jpg",
+      type: "image/jpeg",
+      path: "1/inbox/1/resume.jpg",
+      src: "resume.jpg",
+    });
+    parseResume.mockRejectedValueOnce(new Error("temporary model timeout"));
+    const { screen } = await renderShareTarget([
+      "/share?text=" +
+        encodeURIComponent("Jane Doe") +
+        "&shareKey=short-resume-name",
+    ]);
+
+    await expect.poll(() => parseResume.mock.calls.length).toBe(1);
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("We couldn’t read the text yet."))
+      .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Try again" }))
+      .toBeInTheDocument();
+  });
+
   it("keeps a text-only footer on the existing read path", async () => {
     const { screen } = await renderShareTarget([
       "/share?text=" +

@@ -34,11 +34,7 @@ export function isPureWhatsAppShareFooter(
   if (!(source ?? "").trim()) return false;
 
   const cleaned = stripWhatsAppShareJunk(source);
-  if (!cleaned) return true;
-
-  const words = cleaned.match(/[\p{L}\p{N}]+/gu) ?? [];
-  const letters = cleaned.match(/\p{L}/gu) ?? [];
-  return words.length < 3 || letters.length === 0;
+  return cleaned.length === 0;
 }
 
 /**

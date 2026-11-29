@@ -37,6 +37,17 @@ describe("hasResumeLikeText", () => {
     expect(isPureWhatsAppShareFooter(footer)).toBe(true);
     expect(hasResumeLikeText(footer)).toBe(false);
   });
+
+  it("keeps short and unknown-format leftovers on the normal read path", () => {
+    expect(isPureWhatsAppShareFooter("Jane Doe")).toBe(false);
+    expect(hasResumeLikeText("Jane Doe")).toBe(true);
+
+    expect(isPureWhatsAppShareFooter("Ari Levi")).toBe(false);
+    expect(
+      isPureWhatsAppShareFooter("Image shared by Ronit via WhatsApp"),
+    ).toBe(false);
+    expect(hasResumeLikeText("Image shared by Ronit via WhatsApp")).toBe(true);
+  });
 });
 
 describe("parseWhatsAppText", () => {
