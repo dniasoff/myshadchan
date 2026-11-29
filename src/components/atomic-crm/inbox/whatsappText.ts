@@ -6,28 +6,52 @@ export type WhatsAppTextPart = {
 const WHATSAPP_FOOTER_LINE =
   /^\s*(?:photo\s+from\b.*|sent\s+from\s+whatsapp\b.*|(?:https?:\/\/)?(?:www\.)?wa\.me\/\S+.*)\s*$/iu;
 const WHATSAPP_LINK = /(?:https?:\/\/)?(?:www\.)?wa\.me\/\S+/giu;
-const RESUME_FIELD_HINT =
-  /\b(?:age|height|born|location|city|school|seminary|education|occupation|profession|work|job|reference|references|phone|email|single|married|shadchan|community|family|learning|interests?|looking\s+for|male|female)\b/iu;
+const WHATSAPP_TIMESTAMP_LINE =
+  /^\s*\[?\s*(?:\d{1,2}[:.]\d{2}(?:\s*[ap]m)?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?(?:,\s*\d{1,2}[:.]\d{2}(?:\s*[ap]m)?)?)\s*\]?\s*$/iu;
 
-/**
- * Return whether captured text looks like an actual resume rather than the
- * short footer Android/iOS adds when a picture is shared from WhatsApp.
- *
- * This is deliberately a local, fail-closed heuristic. It never changes the
- * captured text and it is only used to avoid offering a misleading automatic
- * read or Photo promotion; a person can still review the capture and choose
- * the manual Photo action.
- */
-export function hasResumeLikeText(source: string | null | undefined): boolean {
-  const cleaned = (source ?? "")
+function stripWhatsAppShareJunk(source: string | null | undefined): string {
+  return (source ?? "")
     .split(/\r?\n/u)
-    .filter((line) => !WHATSAPP_FOOTER_LINE.test(line))
+    .filter(
+      (line) =>
+        !WHATSAPP_FOOTER_LINE.test(line) && !WHATSAPP_TIMESTAMP_LINE.test(line),
+    )
     .join("\n")
     .replace(WHATSAPP_LINK, " ")
     .replace(/\s+/gu, " ")
     .trim();
+}
 
-  return cleaned.length >= 60 && RESUME_FIELD_HINT.test(cleaned);
+/**
+ * Return true only when the supplied capture is clearly just share-sheet
+ * boilerplate. This intentionally does not try to prove that text is a full
+ * resume: compact or unfamiliar resume text must keep the normal reader and
+ * retry path.
+ */
+export function isPureWhatsAppShareFooter(
+  source: string | null | undefined,
+): boolean {
+  if (!(source ?? "").trim()) return false;
+
+  const cleaned = stripWhatsAppShareJunk(source);
+  if (!cleaned) return true;
+
+  const words = cleaned.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const letters = cleaned.match(/\p{L}/gu) ?? [];
+  return words.length < 3 || letters.length === 0;
+}
+
+/**
+ * Return whether captured text contains enough meaningful content to leave
+ * on the normal resume-reading path. This is deliberately broad: it is safer
+ * to let uncertain text be read (and retried) than to claim a resume is in a
+ * picture when it may actually be in the text.
+ *
+ * It never changes the captured text. The stricter no-resume branch uses
+ * isPureWhatsAppShareFooter and also requires an actual picture attachment.
+ */
+export function hasResumeLikeText(source: string | null | undefined): boolean {
+  return Boolean((source ?? "").trim()) && !isPureWhatsAppShareFooter(source);
 }
 
 /**

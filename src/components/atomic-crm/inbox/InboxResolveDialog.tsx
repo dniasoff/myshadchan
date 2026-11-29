@@ -36,6 +36,7 @@ import {
   suggestedByPhoneForName,
 } from "./suggestedBy";
 import {
+  hasPictureAttachment,
   hasResumeDocumentAttachment,
   suggestedByNameFromInboxItem,
   suggestedByPhoneFromInboxItem,
@@ -46,7 +47,7 @@ import {
   useParseResume,
   type ParsedResumeResponse,
 } from "./useParseResume";
-import { hasResumeLikeText, parseWhatsAppText } from "./whatsappText";
+import { isPureWhatsAppShareFooter, parseWhatsAppText } from "./whatsappText";
 
 const PAGE_ONE = { page: 1, perPage: 1 } as const;
 const SORT_BY_ID = { field: "id", order: "ASC" } as const;
@@ -204,7 +205,10 @@ const LegacyInboxResolveDialog = ({
   const { parse } = useParseResume();
   const textResume =
     Boolean(item.raw_text?.trim()) && !hasResumeDocumentAttachment(item);
-  const hasNoResumeText = textResume && !hasResumeLikeText(item.raw_text);
+  const hasNoResumeText =
+    textResume &&
+    hasPictureAttachment(item) &&
+    isPureWhatsAppShareFooter(item.raw_text);
   const firstBoldText = textResume
     ? parseWhatsAppText(item.raw_text ?? "").firstBoldText
     : null;

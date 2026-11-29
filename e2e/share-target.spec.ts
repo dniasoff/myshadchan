@@ -355,4 +355,34 @@ test.describe("WhatsApp picture footer handling", () => {
     await expect(page).toHaveURL(/#\/inbox_items/);
     await expect(page.getByText("Photo from Ronit")).toBeVisible();
   });
+
+  test("keeps a text-only footer on the normal text-reading path", async ({
+    page,
+    createMember,
+    createSingle,
+    signIn,
+  }) => {
+    const member = await createMember({
+      first_name: "Ronit",
+      last_name: "TextFooter",
+      email: `e2e-share-text-footer-${Date.now()}@example.com`,
+    });
+    await createSingle({ member, first_name_en: "Miriam E2E" });
+    await signIn(page, member.email!);
+
+    await page.goto(
+      `${APP_URL}/#/share?text=${encodeURIComponent(
+        "Photo from Ronit Miller\nSent from WhatsApp",
+      )}&url=${encodeURIComponent("https://wa.me/17327669090")}`,
+    );
+
+    await expect(
+      page.getByRole("heading", { name: "File this share" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "This message has no resume text. The resume is in the picture.",
+      ),
+    ).toHaveCount(0);
+  });
 });

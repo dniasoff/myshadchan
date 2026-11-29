@@ -39,7 +39,7 @@ import {
   useResolveInboxItem,
 } from "./useResolveInboxItem";
 import { useParseResume } from "./useParseResume";
-import { hasResumeLikeText, parseWhatsAppText } from "./whatsappText";
+import { isPureWhatsAppShareFooter, parseWhatsAppText } from "./whatsappText";
 import {
   uploadSharedFiles,
   applyParsedResumeFields,
@@ -131,6 +131,14 @@ type SharedFileManifestEntry = {
  * fix F5, MEDIUM). */
 type SharedFilesResult = { files: File[]; failed: boolean };
 
+function isPictureFile(file: File): boolean {
+  const type = (file.type ?? "").trim().toLowerCase();
+  return (
+    type.startsWith("image/") ||
+    /\.(gif|heic|heif|jpeg|jpg|png|webp)$/iu.test(file.name)
+  );
+}
+
 /** Task 1's counterpart read: the `fetch` handler in `src/sw.ts` stores each
  * shared file (plus a small JSON manifest recording name/type, since a
  * cached `Response` carries bytes and a content-type but no filename) and
@@ -202,8 +210,6 @@ export const ShareTarget = () => {
     .filter((value) => value.length > 0)
     .join("\n");
   const hasRawText = rawText.trim().length > 0;
-  const hasResumeText = hasResumeLikeText(rawText);
-  const hasNoResumeText = hasRawText && !hasResumeText;
   const parsedTextResumeRef = useRef<Awaited<ReturnType<typeof parse>> | null>(
     null,
   );
@@ -224,6 +230,9 @@ export const ShareTarget = () => {
   // `null` = still resolving from the Cache API (only when a `shareKey` was
   // handed off); an empty array covers both "no shareKey" and "no files".
   const [files, setFiles] = useState<File[] | null>(null);
+  const hasSharedPicture = files?.some(isPictureFile) ?? false;
+  const hasNoResumeText =
+    hasSharedPicture && hasRawText && isPureWhatsAppShareFooter(rawText);
   const [sourceTab, setSourceTab] = useState<ShareSourceTab | null>(null);
   const [singleId, setSingleId] = useState<Identifier | null>(null);
   const [isSaving, setIsSaving] = useState(false);

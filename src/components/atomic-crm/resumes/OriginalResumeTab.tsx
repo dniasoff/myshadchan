@@ -24,7 +24,10 @@ import { useViewerRole } from "../entity360/useViewerRole";
 import { ResumeDocument } from "./ResumeDocument";
 import { canRereadResume } from "./resumeReferenceVisibility";
 import { canDeleteResumeFile as canDeleteResumeFileForRole } from "./resumeFileDelete";
-import { hasResumeLikeText, parseWhatsAppText } from "../inbox/whatsappText";
+import {
+  isPureWhatsAppShareFooter,
+  parseWhatsAppText,
+} from "../inbox/whatsappText";
 import { useParseResume } from "../inbox/useParseResume";
 import { preserveResumeSourceMarker } from "../inbox/ShareTarget.helpers";
 
@@ -92,7 +95,9 @@ function WhatsAppTextSource({
     [capture.attachments],
   );
   const hasNoResumeText =
-    Boolean(capture.raw_text?.trim()) && !hasResumeLikeText(capture.raw_text);
+    pictures.length > 0 &&
+    Boolean(capture.raw_text?.trim()) &&
+    isPureWhatsAppShareFooter(capture.raw_text);
   const { data: currentPhotos = [] } = useGetList<ResumePhoto>(
     "resume_photos",
     {

@@ -324,11 +324,19 @@ describe("Android share target", () => {
   });
 
   it("saves a picture footer without reading it or offering Try again", async () => {
+    installSharedFiles([{ name: "resume.jpg", type: "image/jpeg" }]);
+    uploadToBucket.mockResolvedValue({
+      title: "resume.jpg",
+      type: "image/jpeg",
+      path: "1/inbox/1/resume.jpg",
+      src: "resume.jpg",
+    });
     const { screen, create } = await renderShareTarget([
       "/share?text=" +
         encodeURIComponent("Photo from Ronit\nSent from WhatsApp") +
         "&url=" +
-        encodeURIComponent("https://wa.me/972501234567"),
+        encodeURIComponent("https://wa.me/972501234567") +
+        "&shareKey=picture-footer",
     ]);
 
     await expect
@@ -352,6 +360,54 @@ describe("Android share target", () => {
         }),
       }),
     );
+  });
+
+  it("reads a compact resume even when a picture is shared", async () => {
+    installSharedFiles([{ name: "resume.jpg", type: "image/jpeg" }]);
+    uploadToBucket.mockResolvedValue({
+      title: "resume.jpg",
+      type: "image/jpeg",
+      path: "1/inbox/1/resume.jpg",
+      src: "resume.jpg",
+    });
+    const { screen } = await renderShareTarget([
+      "/share?text=" +
+        encodeURIComponent("Miriam Cohen\nAge: 24\nBrooklyn") +
+        "&shareKey=compact-resume",
+    ]);
+
+    await expect.poll(() => parseResume.mock.calls.length).toBe(1);
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Resume tab saved"))
+      .toBeInTheDocument();
+  });
+
+  it("keeps a text-only footer on the existing read path", async () => {
+    const { screen } = await renderShareTarget([
+      "/share?text=" +
+        encodeURIComponent("Photo from Ronit\nSent from WhatsApp") +
+        "&url=" +
+        encodeURIComponent("https://wa.me/972501234567"),
+    ]);
+
+    await expect.poll(() => parseResume.mock.calls.length).toBe(1);
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Resume tab saved"))
+      .toBeInTheDocument();
   });
 
   it("surfaces a recovery failure when the row cannot retain an orphan path", async () => {

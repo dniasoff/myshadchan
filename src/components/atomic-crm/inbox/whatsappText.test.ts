@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { hasResumeLikeText, parseWhatsAppText } from "./whatsappText";
+import {
+  hasResumeLikeText,
+  isPureWhatsAppShareFooter,
+  parseWhatsAppText,
+} from "./whatsappText";
 
 describe("hasResumeLikeText", () => {
   it("rejects a WhatsApp picture footer after removing its boilerplate", () => {
@@ -10,8 +14,12 @@ describe("hasResumeLikeText", () => {
     ).toBe(false);
   });
 
-  it("rejects short text even when it contains a resume field word", () => {
-    expect(hasResumeLikeText("Sarah Cohen\nAge: 24")).toBe(false);
+  it("keeps compact resume text on the normal read path", () => {
+    expect(hasResumeLikeText("Sarah Cohen\nAge: 24")).toBe(true);
+  });
+
+  it("accepts a compact resume-shaped capture", () => {
+    expect(hasResumeLikeText("Miriam Cohen\nAge: 24\nBrooklyn")).toBe(true);
   });
 
   it("accepts a longer resume-shaped capture", () => {
@@ -20,6 +28,14 @@ describe("hasResumeLikeText", () => {
         "Sarah Cohen\nAge: 24\nHeight: 5'5\"\nLocation: Brooklyn\nEducation: Seminary and college\nOccupation: Teacher",
       ),
     ).toBe(true);
+  });
+
+  it("strips timestamps while identifying a real WhatsApp footer", () => {
+    const footer =
+      "11/29/2026, 3:45 PM\nPhoto from Ronit Miller\nSent from WhatsApp\nwa.me/17327669090";
+
+    expect(isPureWhatsAppShareFooter(footer)).toBe(true);
+    expect(hasResumeLikeText(footer)).toBe(false);
   });
 });
 

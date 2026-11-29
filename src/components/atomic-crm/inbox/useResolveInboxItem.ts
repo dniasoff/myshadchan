@@ -23,7 +23,7 @@ import {
 } from "../resumes/resumeReadRequest";
 import type { ResumeReadOutcome } from "../providers/commons/rereadWorkerClient";
 import { suggestedByPhoneForName } from "./suggestedBy";
-import { hasResumeLikeText } from "./whatsappText";
+import { isPureWhatsAppShareFooter } from "./whatsappText";
 import {
   acquireResolutionLock,
   conditionalInboxUpdate,
@@ -77,6 +77,18 @@ export function isResumeDocument(attachment: InboxAttachment): boolean {
 
 export function hasResumeDocumentAttachment(item: InboxItem): boolean {
   return item.attachments?.some(isResumeDocument) ?? false;
+}
+
+export function isPictureAttachment(attachment: InboxAttachment): boolean {
+  const mimeType = (attachment.type ?? "").trim().toLowerCase();
+  return (
+    mimeType.startsWith("image/") ||
+    /\.(gif|heic|heif|jpeg|jpg|png|webp)$/iu.test(attachment.title ?? "")
+  );
+}
+
+export function hasPictureAttachment(item: InboxItem): boolean {
+  return item.attachments?.some(isPictureAttachment) ?? false;
 }
 
 /**
@@ -848,7 +860,11 @@ export function useResolveInboxItem() {
     // A WhatsApp picture with only its share footer is a resume image, not a
     // person photo. Keep it in private Files; the Resume tab still exposes
     // the explicit "Use this picture as Photo" action.
-    if (item.raw_text?.trim() && !hasResumeLikeText(item.raw_text)) {
+    if (
+      item.raw_text?.trim() &&
+      hasPictureAttachment(item) &&
+      isPureWhatsAppShareFooter(item.raw_text)
+    ) {
       return null;
     }
     if (progress.picture_photo_created) return null;

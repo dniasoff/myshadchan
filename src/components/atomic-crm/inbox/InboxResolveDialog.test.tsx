@@ -488,6 +488,40 @@ describe("InboxResolveDialog — confirm details", () => {
       .not.toBeInTheDocument();
   });
 
+  it("keeps compact resume text on the normal read path when a picture is attached", async () => {
+    const item = buildItem({
+      raw_text: "Miriam Cohen\nAge: 24\nBrooklyn",
+      attachments: [
+        buildAttachment({ title: "resume.jpg", type: "image/jpeg" }),
+      ],
+    });
+    const { screen } = await renderDialog(item);
+
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+  });
+
+  it("does not claim a text-only footer is in a picture", async () => {
+    const item = buildItem({
+      raw_text: "Photo from Ronit\nSent from WhatsApp\nwa.me/17327669090",
+      attachments: null,
+    });
+    const { screen } = await renderDialog(item);
+
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+  });
+
   it("uses the no-AI filing flow for photo-only items even when file actions are enabled", async () => {
     const item = buildItem({
       attachments: [

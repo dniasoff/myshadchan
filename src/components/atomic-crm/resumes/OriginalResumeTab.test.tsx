@@ -203,6 +203,31 @@ describe("OriginalResumeTab WhatsApp picture handling", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("does not claim a text-only footer is in a picture", async () => {
+    const capture = buildCapture(
+      [],
+      "Photo from Ronit\nSent from WhatsApp\nhttps://wa.me/17327669090",
+    );
+
+    const { screen } = await renderTab(capture);
+
+    await expect
+      .element(
+        screen.getByText(
+          "This message has no resume text. The resume is in the picture.",
+        ),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(
+        screen.getByText("We couldn’t read this text automatically yet."),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Try again" }))
+      .toBeInTheDocument();
+  });
+
   it("does not offer Photo promotion for HEIC or WebP captures", async () => {
     signInboxAttachmentUrl.mockReset().mockResolvedValue("fresh-picture-url");
     const capture = buildCapture([
