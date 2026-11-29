@@ -3,6 +3,53 @@ export type WhatsAppTextPart = {
   bold: boolean;
 };
 
+const WHATSAPP_FOOTER_LINE =
+  /^\s*(?:photo\s+from\b.*|sent\s+from\s+whatsapp\b.*|(?:https?:\/\/)?(?:www\.)?wa\.me\/\S+.*)\s*$/iu;
+const WHATSAPP_LINK = /(?:https?:\/\/)?(?:www\.)?wa\.me\/\S+/giu;
+const WHATSAPP_TIMESTAMP_LINE =
+  /^\s*\[?\s*(?:\d{1,2}[:.]\d{2}(?:\s*[ap]m)?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?(?:,\s*\d{1,2}[:.]\d{2}(?:\s*[ap]m)?)?)\s*\]?\s*$/iu;
+
+function stripWhatsAppShareJunk(source: string | null | undefined): string {
+  return (source ?? "")
+    .split(/\r?\n/u)
+    .filter(
+      (line) =>
+        !WHATSAPP_FOOTER_LINE.test(line) && !WHATSAPP_TIMESTAMP_LINE.test(line),
+    )
+    .join("\n")
+    .replace(WHATSAPP_LINK, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+/**
+ * Return true only when the supplied capture is clearly just share-sheet
+ * boilerplate. This intentionally does not try to prove that text is a full
+ * resume: compact or unfamiliar resume text must keep the normal reader and
+ * retry path.
+ */
+export function isPureWhatsAppShareFooter(
+  source: string | null | undefined,
+): boolean {
+  if (!(source ?? "").trim()) return false;
+
+  const cleaned = stripWhatsAppShareJunk(source);
+  return cleaned.length === 0;
+}
+
+/**
+ * Return whether captured text contains enough meaningful content to leave
+ * on the normal resume-reading path. This is deliberately broad: it is safer
+ * to let uncertain text be read (and retried) than to claim a resume is in a
+ * picture when it may actually be in the text.
+ *
+ * It never changes the captured text. The stricter no-resume branch uses
+ * isPureWhatsAppShareFooter and also requires an actual picture attachment.
+ */
+export function hasResumeLikeText(source: string | null | undefined): boolean {
+  return Boolean((source ?? "").trim()) && !isPureWhatsAppShareFooter(source);
+}
+
 /**
  * Render only WhatsApp's paired `*bold*` marker. The returned text is still
  * plain data; callers must render it as text (React does that by default), so

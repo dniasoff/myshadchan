@@ -35,7 +35,8 @@ const buildItem = (overrides: Partial<InboxItem> = {}): InboxItem => ({
   account_id: 1,
   created_at: "2026-01-01T00:00:00Z",
   source: "whatsapp",
-  raw_text: "Chaim Berkowitz, BMG",
+  raw_text:
+    "Chaim Berkowitz\nAge: 24\nHeight: 5'10\"\nLocation: Brooklyn\nEducation: BMG and college",
   subject: null,
   sender: null,
   sender_needs_confirmation: false,
@@ -717,6 +718,26 @@ it("automatically promotes the first JPEG/PNG picture when no Photo exists", asy
       }),
     }),
   );
+});
+
+it("keeps a picture-backed capture with only a WhatsApp footer in Files", async () => {
+  const picture = {
+    title: "resume.jpg",
+    type: "image/jpeg",
+    path: "1/inbox-resume.jpg",
+    src: "https://example.test/resume.jpg",
+  };
+  const item = buildItem({
+    raw_text:
+      "Photo from Ronit\nSent from WhatsApp\nhttps://wa.me/972501234567",
+    attachments: [picture],
+  });
+  const { screen, dataProvider } = await renderProbe(item);
+
+  await screen.getByRole("button", { name: "resolveAsNewShidduch" }).click();
+  await expect.element(screen.getByText("result:new:99")).toBeInTheDocument();
+
+  expect(dataProvider.copyInboxAttachmentToResumePhoto).not.toHaveBeenCalled();
 });
 
 it("records an automatic Photo retry as not promoted when the source Photo is hidden", async () => {

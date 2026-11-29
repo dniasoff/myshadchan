@@ -24,7 +24,10 @@ import { useViewerRole } from "../entity360/useViewerRole";
 import { ResumeDocument } from "./ResumeDocument";
 import { canRereadResume } from "./resumeReferenceVisibility";
 import { canDeleteResumeFile as canDeleteResumeFileForRole } from "./resumeFileDelete";
-import { parseWhatsAppText } from "../inbox/whatsappText";
+import {
+  isPureWhatsAppShareFooter,
+  parseWhatsAppText,
+} from "../inbox/whatsappText";
 import { useParseResume } from "../inbox/useParseResume";
 import { preserveResumeSourceMarker } from "../inbox/ShareTarget.helpers";
 
@@ -91,6 +94,10 @@ function WhatsAppTextSource({
     () => (capture.attachments ?? []).filter(isPictureAttachment),
     [capture.attachments],
   );
+  const hasNoResumeText =
+    pictures.length > 0 &&
+    Boolean(capture.raw_text?.trim()) &&
+    isPureWhatsAppShareFooter(capture.raw_text);
   const { data: currentPhotos = [] } = useGetList<ResumePhoto>(
     "resume_photos",
     {
@@ -136,12 +143,24 @@ function WhatsAppTextSource({
     };
   }, [pictures]);
   const [readState, setReadState] = useState<
-    "idle" | "reading" | "saved" | "failed"
-  >(hasParsedResumeData(resume) ? "saved" : "failed");
+    "idle" | "reading" | "saved" | "failed" | "no_resume_text"
+  >(
+    hasParsedResumeData(resume)
+      ? "saved"
+      : hasNoResumeText
+        ? "no_resume_text"
+        : "failed",
+  );
 
   useEffect(() => {
-    setReadState(hasParsedResumeData(resume) ? "saved" : "failed");
-  }, [resume]);
+    setReadState(
+      hasParsedResumeData(resume)
+        ? "saved"
+        : hasNoResumeText
+          ? "no_resume_text"
+          : "failed",
+    );
+  }, [hasNoResumeText, resume]);
 
   // The promoted state is a property of the source attachment, not of this
   // mounted tab. Re-check the provider when the tab mounts so a remount or a
@@ -355,7 +374,9 @@ function WhatsAppTextSource({
             ? "Reading the text now…"
             : readState === "saved"
               ? "Resume reading saved"
-              : "We couldn’t read this text automatically yet."}
+              : readState === "no_resume_text"
+                ? "This message has no resume text. The resume is in the picture."
+                : "We couldn’t read this text automatically yet."}
         </p>
         <p className="text-muted-foreground">
           Your original text is still saved in this Inbox capture.
@@ -403,7 +424,9 @@ function WhatsAppTextSource({
             Nothing was turned into a file.
           </p>
           {canPromotePictureToPhoto(attachment) &&
-          (hasExistingPhoto || hiddenPhotoIds[attachment.path] != null) ? (
+          (hasNoResumeText ||
+            hasExistingPhoto ||
+            hiddenPhotoIds[attachment.path] != null) ? (
             <>
               <Button
                 type="button"
@@ -436,6 +459,12 @@ function WhatsAppTextSource({
                     Try again
                   </Button>
                 </div>
+              ) : null}
+              {hasNoResumeText && !promotedPhotos.has(attachment.path) ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  This picture will not be added to Photo automatically. It
+                  stays private in Files until you choose to use it as Photo.
+                </p>
               ) : null}
             </>
           ) : canPromotePictureToPhoto(attachment) ? (

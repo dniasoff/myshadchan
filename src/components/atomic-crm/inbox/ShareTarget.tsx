@@ -39,7 +39,7 @@ import {
   useResolveInboxItem,
 } from "./useResolveInboxItem";
 import { useParseResume } from "./useParseResume";
-import { parseWhatsAppText } from "./whatsappText";
+import { isPureWhatsAppShareFooter, parseWhatsAppText } from "./whatsappText";
 import {
   uploadSharedFiles,
   applyParsedResumeFields,
@@ -131,6 +131,14 @@ type SharedFileManifestEntry = {
  * fix F5, MEDIUM). */
 type SharedFilesResult = { files: File[]; failed: boolean };
 
+function isPictureFile(file: File): boolean {
+  const type = (file.type ?? "").trim().toLowerCase();
+  return (
+    type.startsWith("image/") ||
+    /\.(gif|heic|heif|jpeg|jpg|png|webp)$/iu.test(file.name)
+  );
+}
+
 /** Task 1's counterpart read: the `fetch` handler in `src/sw.ts` stores each
  * shared file (plus a small JSON manifest recording name/type, since a
  * cached `Response` carries bytes and a content-type but no filename) and
@@ -210,12 +218,21 @@ export const ShareTarget = () => {
   > | null> | null>(null);
   const shareReadStarted = useRef(false);
   const [shareReadState, setShareReadState] = useState<
-    "idle" | "reading" | "saved" | "skipped" | "failed" | "unavailable"
+    | "idle"
+    | "reading"
+    | "saved"
+    | "skipped"
+    | "failed"
+    | "unavailable"
+    | "no_resume_text"
   >("idle");
 
   // `null` = still resolving from the Cache API (only when a `shareKey` was
   // handed off); an empty array covers both "no shareKey" and "no files".
   const [files, setFiles] = useState<File[] | null>(null);
+  const hasSharedPicture = files?.some(isPictureFile) ?? false;
+  const hasNoResumeText =
+    hasSharedPicture && hasRawText && isPureWhatsAppShareFooter(rawText);
   const [sourceTab, setSourceTab] = useState<ShareSourceTab | null>(null);
   const [singleId, setSingleId] = useState<Identifier | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -504,7 +521,7 @@ export const ShareTarget = () => {
   }, [getOrCreateInboxItem, syncCreatedItemSource]);
 
   const readSharedText = useCallback(async () => {
-    if (!hasRawText || files === null) return;
+    if (!hasRawText || hasNoResumeText || files === null) return;
     if (shareReadPromise.current) return shareReadPromise.current;
     setShareReadState("reading");
     const promise = (async () => {
@@ -532,21 +549,37 @@ export const ShareTarget = () => {
     })();
     shareReadPromise.current = promise;
     return promise;
-  }, [files, getOrCreateAndSyncInboxItem, hasRawText, parse]);
+  }, [files, getOrCreateAndSyncInboxItem, hasNoResumeText, hasRawText, parse]);
 
   // The helper intentionally closes over the one-shot capture promise. The
   // ref guard prevents a render-driven effect retry from reading twice.
   useEffect(() => {
     if (files !== null && hasRawText && !shareReadStarted.current) {
       shareReadStarted.current = true;
-      void readSharedText();
+      if (hasNoResumeText) {
+        setShareReadState("no_resume_text");
+        // The capture must still be saved, but this path intentionally never
+        // calls the paid reader.
+        void getOrCreateAndSyncInboxItem().catch(() => undefined);
+      } else {
+        void readSharedText();
+      }
     }
-  }, [files, hasRawText, readSharedText]);
+  }, [
+    files,
+    getOrCreateAndSyncInboxItem,
+    hasNoResumeText,
+    hasRawText,
+    readSharedText,
+  ]);
 
   const retryShareCapture = () => {
     setShareCaptureFailure(null);
     shareReadStarted.current = false;
-    if (hasRawText) {
+    if (hasNoResumeText) {
+      setShareReadState("no_resume_text");
+      void getOrCreateAndSyncInboxItem().catch(() => undefined);
+    } else if (hasRawText) {
       void readSharedText();
     } else {
       void getOrCreateAndSyncInboxItem().catch(() => undefined);
@@ -809,18 +842,22 @@ export const ShareTarget = () => {
                   ? "Resume tab saved"
                   : shareReadState === "skipped"
                     ? "Resume file ready"
-                    : shareReadState === "failed"
-                      ? "We couldn’t read the text yet."
-                      : shareReadState === "unavailable"
-                        ? "Automatic reading is not available right now."
-                        : "Reading this text into the Resume tab starts automatically."}
+                    : shareReadState === "no_resume_text"
+                      ? "This message has no resume text. The resume is in the picture."
+                      : shareReadState === "failed"
+                        ? "We couldn’t read the text yet."
+                        : shareReadState === "unavailable"
+                          ? "Automatic reading is not available right now."
+                          : "Reading this text into the Resume tab starts automatically."}
             </p>
             <p className="text-muted-foreground">
-              {shareReadState === "saved"
-                ? "You can review and edit the suggestion before filing."
-                : shareReadState === "skipped"
-                  ? "Automatic text reading is skipped because a resume file is attached."
-                  : "Your original text is still saved."}
+              {shareReadState === "no_resume_text"
+                ? "Your original text is still saved."
+                : shareReadState === "saved"
+                  ? "You can review and edit the suggestion before filing."
+                  : shareReadState === "skipped"
+                    ? "Automatic text reading is skipped because a resume file is attached."
+                    : "Your original text is still saved."}
             </p>
             {(shareReadState === "failed" ||
               shareReadState === "unavailable") &&
