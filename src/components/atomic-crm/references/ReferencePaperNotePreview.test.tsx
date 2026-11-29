@@ -27,6 +27,18 @@ describe("ReferencePaperNotePreview", () => {
       getList: vi.fn(async () => ({
         data: [
           {
+            id: 56,
+            account_id: 1,
+            target_type: "reference",
+            target_id: 42,
+            storage_path: "private/files/ordinary.png",
+            file_name: "ordinary.png",
+            mime_type: "image/png",
+            size_bytes: 1234,
+            visibility: "shared",
+            created_at: "2026-11-29T21:30:00.000Z",
+          },
+          {
             id: 55,
             account_id: 1,
             target_type: "reference",
@@ -61,6 +73,11 @@ describe("ReferencePaperNotePreview", () => {
     await expect
       .element(screen.getByRole("img", { name: "Saved paper note" }))
       .toHaveAttribute("src", "blob:paper-note");
+    expect(dataProvider.signEntityFileUrl).toHaveBeenCalledWith({
+      storagePath: "private/notes/paper.jpg",
+      fileName: "paper.jpg",
+      inline: true,
+    });
     expect(dataProvider.getList).toHaveBeenCalledWith(
       "entity_files_summary",
       expect.objectContaining({

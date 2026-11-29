@@ -24,7 +24,11 @@ import {
   replaceReferencePaperFile,
 } from "../providers/referencePaperNotes";
 import type { ReferenceLinkSummary } from "../types";
-import { useReferencePaperNote } from "./referencePaperNote";
+import {
+  isReferenceHandwritingFile,
+  makeReferencePaperNoteFile,
+  useReferencePaperNote,
+} from "./referencePaperNote";
 
 type NoteEntryMode = "type" | "pen" | "upload";
 type PenColour = "#111827" | "#1d4ed8" | "#dc2626";
@@ -178,7 +182,8 @@ export function ReferenceNoteEditor({
       !open ||
       mode !== "pen" ||
       !paperUrl ||
-      !paperFile?.file_name.startsWith("handwriting-")
+      !paperFile ||
+      !isReferenceHandwritingFile(paperFile)
     ) {
       backgroundImageRef.current = null;
       setHasBackground(false);
@@ -251,12 +256,17 @@ export function ReferenceNoteEditor({
     }
     setIsSaving(true);
     try {
+      const paperNoteFile = makeReferencePaperNoteFile(
+        file,
+        link.reference_id,
+        mode === "pen" ? "handwriting" : "upload",
+      );
       await replaceReferencePaperFile(
         () =>
           dataProvider.uploadEntityFile({
             targetType: "reference",
             targetId: link.reference_id,
-            file,
+            file: paperNoteFile,
             visibility: "shared",
           }),
         paperFile
@@ -672,7 +682,7 @@ export function ReferenceNoteEditor({
                 className="max-h-48 w-full rounded object-contain"
               />
               <div className="mt-3 flex flex-wrap gap-2">
-                {paperFile.file_name.startsWith("handwriting-") ? (
+                {isReferenceHandwritingFile(paperFile) ? (
                   <Button
                     type="button"
                     variant="outline"
