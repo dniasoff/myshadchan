@@ -43,6 +43,11 @@ test("every reference call opens one picture-only Notes box", async ({
                 relationship: "Teacher",
                 phone: "555-888-9999",
               },
+              {
+                name: "Mr Unlinked Gold",
+                relationship: "Neighbor",
+                phone: "555-777-1111",
+              },
             ],
             additionalSections: [],
           },
@@ -51,20 +56,54 @@ test("every reference call opens one picture-only Notes box", async ({
       ]),
     });
   });
+  await page.route(
+    "**/rest/v1/rpc/create_reference_for_shidduch",
+    async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: 902,
+          account_id: single.account_id,
+          name_en: "Mr Unlinked Gold",
+          name_he: null,
+          relationship: "Neighbor",
+          phone: "555-777-1111",
+          school: null,
+          grad_year: null,
+          created_at: "2026-01-02T00:00:00.000Z",
+        }),
+      });
+    },
+  );
   await page.route("**/rest/v1/reference_links**", async (route) => {
     if (route.request().method() !== "GET") return route.continue();
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      headers: {
-        "content-range": "0-0/1",
-        "access-control-expose-headers": "Content-Range",
-      },
-      body: JSON.stringify([
-        {
-          id: 801,
+    const referenceId = new URL(route.request().url()).searchParams.get(
+      "reference_id",
+    );
+    const link = referenceId?.endsWith("902")
+      ? {
+          id: 1902,
           account_id: single.account_id,
-          reference_id: 801,
+          reference_id: 902,
+          shidduchim_id: shidduch.id,
+          resume_id: null,
+          call_status: "not_started",
+          what_they_said: null,
+          conversation_log: [],
+          relationship_override: null,
+          reference_name_en: "Mr Unlinked Gold",
+          reference_name_he: null,
+          reference_phone: "555-777-1111",
+          effective_relationship: "Neighbor",
+          conversation_log_count: 0,
+          created_at: "2026-01-02T00:00:00.000Z",
+        }
+      : {
+          id: 1801,
+          account_id: single.account_id,
+          reference_id: 42,
           shidduchim_id: shidduch.id,
           resume_id: 101,
           call_status: "not_started",
@@ -75,9 +114,17 @@ test("every reference call opens one picture-only Notes box", async ({
           reference_name_he: null,
           reference_phone: "555-888-9999",
           effective_relationship: "Teacher",
+          conversation_log_count: 0,
           created_at: "2026-01-01T00:00:00.000Z",
-        },
-      ]),
+        };
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: {
+        "content-range": "0-0/1",
+        "access-control-expose-headers": "Content-Range",
+      },
+      body: JSON.stringify([link]),
     });
   });
 
@@ -111,4 +158,13 @@ test("every reference call opens one picture-only Notes box", async ({
   await expect(
     page.getByText(/Nothing is read or converted to text/),
   ).toBeVisible();
+
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page
+    .getByRole("button", { name: /Open note for Mr Unlinked Gold/ })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Note for Mr Unlinked Gold" }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Type" })).toBeVisible();
 });

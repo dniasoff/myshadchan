@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   REFERENCE_PAPER_MAX_BYTES,
+  replaceReferencePaperFile,
   validateReferencePaperImage,
   validateReferencePaperImageType,
 } from "./referencePaperNotes";
@@ -29,5 +30,22 @@ describe("reference paper note validation", () => {
         picture("note.jpg", "image/jpeg", REFERENCE_PAPER_MAX_BYTES),
       ),
     ).toBeTruthy();
+  });
+
+  it("rolls back the replacement when removing the previous picture fails", async () => {
+    const uploaded = {
+      id: 901,
+      storage_path: "account/reference/new.jpg",
+    } as never;
+    const upload = vi.fn().mockResolvedValue(uploaded);
+    const removePrevious = vi
+      .fn()
+      .mockRejectedValue(new Error("delete failed"));
+    const rollbackUpload = vi.fn().mockResolvedValue(undefined);
+
+    await expect(
+      replaceReferencePaperFile(upload, removePrevious, rollbackUpload),
+    ).rejects.toThrow("delete failed");
+    expect(rollbackUpload).toHaveBeenCalledWith(uploaded);
   });
 });

@@ -16,6 +16,7 @@ import { createDataProvider } from "../providers/fakerest/dataProvider";
 import generateData from "../providers/fakerest/dataGenerator";
 import type { ReferenceLinkSummary, Resume, ShidduchSummary } from "../types";
 import { RESUME_UNREAD_PARITY_FIXTURES } from "../../../../workers/parse/resumeUnreadFixtures";
+import { ReferenceNoteEditor } from "../references/ReferenceNoteEditor";
 import { ResumeReadableSections } from "./ResumeReadableSections";
 import {
   pendingResumeFileDeletes,
@@ -1324,6 +1325,111 @@ describe("ResumeReadableSections", () => {
     await expect
       .element(screen.getByText(/Nothing is read or converted to text/))
       .toBeVisible();
+  });
+
+  it("uses the reference person id for paper notes across distinct call links", async () => {
+    const dataProvider = createDataProvider({
+      db: generateData(),
+      latency: 0,
+      silent: true,
+    });
+    const getList = vi.spyOn(dataProvider, "getList");
+    const link = (id: number) =>
+      ({
+        id,
+        reference_id: 42,
+        what_they_said: null,
+      }) as unknown as ReferenceLinkSummary;
+
+    await render(
+      <TestMemoryRouter>
+        <CoreAdminContext
+          dataProvider={dataProvider}
+          i18nProvider={testI18nProvider}
+        >
+          <ReferenceNoteEditor
+            link={link(801)}
+            referenceName="Shared Paper Person"
+            open
+            onOpenChange={() => {}}
+          />
+          <ReferenceNoteEditor
+            link={link(802)}
+            referenceName="Shared Paper Person"
+            open
+            onOpenChange={() => {}}
+          />
+        </CoreAdminContext>
+      </TestMemoryRouter>,
+    );
+    await expect
+      .poll(
+        () =>
+          getList.mock.calls.filter(
+            ([resource]) => resource === "entity_files_summary",
+          ).length,
+      )
+      .toBeGreaterThan(0);
+    const paperQueries = getList.mock.calls.filter(
+      ([resource]) => resource === "entity_files_summary",
+    );
+    const firstTargetId = (
+      paperQueries[0]?.[1] as { filter?: { target_id?: number } }
+    ).filter?.target_id;
+    expect(firstTargetId).toBe(42);
+    expect([801, 802]).not.toContain(firstTargetId);
+  });
+
+  it("creates a linked person before opening Notes for an unlinked row", async () => {
+    const { screen, dataProvider, getList } = await renderSections({
+      withLinks: false,
+      sections: {
+        learningHistory: [],
+        references: [
+          {
+            name: "Unlinked Gold",
+            relationship: "Neighbor",
+            phone: "555-0101",
+          },
+        ],
+        additionalSections: [],
+      },
+    });
+    const createReference = vi.spyOn(
+      dataProvider,
+      "createReferenceForShidduch",
+    );
+
+    await screen
+      .getByRole("button", { name: "Open note for Unlinked Gold" })
+      .click();
+
+    await expect
+      .element(screen.getByRole("textbox", { name: "What Unlinked Gold said" }))
+      .toBeInTheDocument();
+    expect(createReference).toHaveBeenCalledWith({
+      shidduchim_id: 1,
+      name_en: "Unlinked Gold",
+      relationship: "Neighbor",
+      phone: "555-0101",
+    });
+    const linkQuery = getList.mock.calls.find(
+      ([resource, params]) =>
+        resource === "reference_links" &&
+        (params as { filter?: { reference_id?: number } }).filter
+          ?.reference_id !== undefined,
+    );
+    const paperQuery = getList.mock.calls.find(
+      ([resource]) => resource === "entity_files_summary",
+    );
+    expect(linkQuery).toBeDefined();
+    expect(paperQuery).toBeDefined();
+    expect(
+      (paperQuery?.[1] as { filter: { target_id: number } }).filter.target_id,
+    ).toBe(
+      (linkQuery?.[1] as { filter: { reference_id: number } }).filter
+        .reference_id,
+    );
   });
 
   it("uses linked rows as the source of truth and renders extra Diligence links", async () => {

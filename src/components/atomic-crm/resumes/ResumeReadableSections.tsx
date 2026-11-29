@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { useGetList, useTranslate } from "ra-core";
+import { useDataProvider, useGetList, useNotify, useTranslate } from "ra-core";
 import { MessageSquare, StickyNote } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { ReferenceLinkSummary, Resume, ShidduchSummary } from "../types";
+import type { CrmDataProvider } from "../providers/types";
 import { CallStatusChip } from "../references/CallStatusChip";
 import { CallCaptureSheet } from "../references/CallCaptureSheet";
 import { ReferencePhoneActions } from "../references/ReferencePhoneActions";
@@ -481,6 +482,7 @@ export function ResumeReadableSections({
             {hasReferenceContent ? (
               <ReferenceGroup
                 rows={referenceRows}
+                shidduchId={record.id}
                 isPending={areLinksPending}
                 hasLinks={(links ?? []).length > 0}
               />
@@ -546,10 +548,12 @@ function ReadableItem({ item }: { item: DetailItem }): ReactElement {
 
 function ReferenceGroup({
   rows,
+  shidduchId,
   isPending,
   hasLinks,
 }: {
   rows: ReferenceRow[];
+  shidduchId: ShidduchSummary["id"];
   isPending: boolean;
   hasLinks: boolean;
 }): ReactElement {
@@ -628,6 +632,7 @@ function ReferenceGroup({
               key={`${row.reference.name}-${row.link?.id ?? "unlinked"}-${index}`}
               reference={row.reference}
               link={row.link}
+              shidduchId={shidduchId}
               rowIndex={index}
             />
           ))}
@@ -640,19 +645,116 @@ function ReferenceGroup({
 function ReferenceResumeCard({
   reference,
   link,
+  shidduchId,
   rowIndex,
 }: {
   reference: ParsedResumeReference;
   link: ReferenceLinkSummary | null;
+  shidduchId: ShidduchSummary["id"];
   rowIndex: number;
 }): ReactElement {
   if (!link) {
     return (
-      <article
-        className="min-w-0 rounded-xl border p-3 outline-none"
-        data-reference-row-index={rowIndex}
-        tabIndex={-1}
-      >
+      <UnlinkedReferenceResumeCard
+        reference={reference}
+        shidduchId={shidduchId}
+        rowIndex={rowIndex}
+      />
+    );
+  }
+
+  return (
+    <LinkedReferenceResumeCard
+      reference={reference}
+      link={link}
+      rowIndex={rowIndex}
+    />
+  );
+}
+
+function UnlinkedReferenceResumeCard({
+  reference,
+  shidduchId,
+  rowIndex,
+}: {
+  reference: ParsedResumeReference;
+  shidduchId: ShidduchSummary["id"];
+  rowIndex: number;
+}): ReactElement {
+  const dataProvider = useDataProvider<CrmDataProvider>();
+  const notify = useNotify();
+  const translate = useTranslate();
+  const [resolvedLink, setResolvedLink] = useState<ReferenceLinkSummary | null>(
+    null,
+  );
+  const [isNoteOpen, setIsNoteOpen] = useState(false);
+  const [isResolving, setIsResolving] = useState(false);
+  const noteTriggerRef = useRef<HTMLButtonElement>(null);
+  const didOpenNote = useRef(false);
+
+  useEffect(() => {
+    if (isNoteOpen) {
+      didOpenNote.current = true;
+    } else if (didOpenNote.current) {
+      didOpenNote.current = false;
+      requestAnimationFrame(() => noteTriggerRef.current?.focus());
+    }
+  }, [isNoteOpen]);
+
+  const openNote = async () => {
+    if (resolvedLink) {
+      setIsNoteOpen(true);
+      return;
+    }
+    if (isResolving) return;
+    setIsResolving(true);
+    try {
+      const created = await dataProvider.createReferenceForShidduch({
+        shidduchim_id: shidduchId,
+        name_en: reference.name,
+        relationship: reference.relationship ?? null,
+        phone: reference.phone ?? null,
+      });
+      const { data: links } = await dataProvider.getList<ReferenceLinkSummary>(
+        "reference_links",
+        {
+          filter: {
+            shidduchim_id: shidduchId,
+            reference_id: created.id,
+          },
+          pagination: { page: 1, perPage: 1 },
+          sort: { field: "created_at", order: "DESC" },
+        },
+      );
+      const link = links[0];
+      if (!link)
+        throw new Error("We could not link this reference. Try again.");
+      setResolvedLink(link);
+      setIsNoteOpen(true);
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "We could not open this note. Try again.",
+        { type: "error" },
+      );
+    } finally {
+      setIsResolving(false);
+    }
+  };
+
+  const noteAriaLabel = translate("crm.entity360.resume.readable.noteOpen", {
+    name: reference.name,
+    _: "Open note for %{name}",
+  });
+
+  return (
+    <article
+      className="min-w-0 rounded-xl border p-3 outline-none"
+      data-reference-row-index={rowIndex}
+      tabIndex={-1}
+    >
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p dir="auto" className="break-words text-sm font-semibold">
             {reference.name}
@@ -670,18 +772,35 @@ function ReferenceResumeCard({
             referenceName={reference.name}
             className={resumePhoneActionsClassName(reference.phone)}
           />
-          <p className="mt-3 text-xs text-muted-foreground">Not logged</p>
         </div>
-      </article>
-    );
-  }
-
-  return (
-    <LinkedReferenceResumeCard
-      reference={reference}
-      link={link}
-      rowIndex={rowIndex}
-    />
+        <Button
+          ref={noteTriggerRef}
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label={noteAriaLabel}
+          aria-expanded={isNoteOpen}
+          aria-haspopup="dialog"
+          aria-busy={isResolving}
+          disabled={isResolving}
+          className="relative shrink-0"
+          onClick={() => void openNote()}
+        >
+          <MessageSquare aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-muted-foreground">Not logged</span>
+      </div>
+      {resolvedLink ? (
+        <ReferenceNoteEditor
+          link={resolvedLink}
+          referenceName={reference.name}
+          open={isNoteOpen}
+          onOpenChange={setIsNoteOpen}
+        />
+      ) : null}
+    </article>
   );
 }
 

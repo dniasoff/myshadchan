@@ -27,6 +27,7 @@ import {
   REFERENCE_PAPER_MAX_BYTES,
   validateReferencePaperImage,
   validateReferencePaperImageType,
+  replaceReferencePaperFile,
 } from "../providers/referencePaperNotes";
 import type { EntityFileSummary, ReferenceLinkSummary } from "../types";
 
@@ -155,7 +156,7 @@ export function ReferenceNoteEditor({
     useGetList<EntityFileSummary>(
       "entity_files_summary",
       {
-        filter: { target_type: "reference", target_id: link.id },
+        filter: { target_type: "reference", target_id: link.reference_id },
         sort: { field: "created_at", order: "DESC" },
         pagination: { page: 1, perPage: 10 },
       },
@@ -286,18 +287,27 @@ export function ReferenceNoteEditor({
     }
     setIsSaving(true);
     try {
-      await dataProvider.uploadEntityFile({
-        targetType: "reference",
-        targetId: link.id,
-        file,
-        visibility: "shared",
-      });
-      if (paperFile) {
-        await dataProvider.deleteEntityFile({
-          id: paperFile.id,
-          storagePath: paperFile.storage_path,
-        });
-      }
+      await replaceReferencePaperFile(
+        () =>
+          dataProvider.uploadEntityFile({
+            targetType: "reference",
+            targetId: link.reference_id,
+            file,
+            visibility: "shared",
+          }),
+        paperFile
+          ? () =>
+              dataProvider.deleteEntityFile({
+                id: paperFile.id,
+                storagePath: paperFile.storage_path,
+              })
+          : async () => {},
+        (uploaded) =>
+          dataProvider.deleteEntityFile({
+            id: uploaded.id,
+            storagePath: uploaded.storage_path,
+          }),
+      );
       await refetchPaperFiles();
       finishSave();
       setPendingLargeFile(null);
