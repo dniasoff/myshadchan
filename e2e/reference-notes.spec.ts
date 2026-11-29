@@ -1,0 +1,114 @@
+import { APP_URL, expect, test } from "./fixtures";
+
+test("every reference call opens one picture-only Notes box", async ({
+  page,
+  createMember,
+  createSingle,
+  createShidduch,
+  signIn,
+}) => {
+  const member = await createMember({
+    first_name: "Ronit",
+    last_name: "Notes",
+    email: `e2e-reference-notes-${Date.now()}@example.com`,
+  });
+  const single = await createSingle({ member, first_name_en: "Chaya Notes" });
+  const shidduch = await createShidduch({
+    accountId: single.account_id,
+    singleId: single.id,
+    nameEn: "Yanky Notes",
+  });
+
+  await page.route("**/rest/v1/resumes**", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: {
+        "content-range": "0-0/1",
+        "access-control-expose-headers": "Content-Range",
+      },
+      body: JSON.stringify([
+        {
+          id: 101,
+          account_id: single.account_id,
+          shidduchim_id: shidduch.id,
+          files: [],
+          extracted: null,
+          sections: {
+            learningHistory: [],
+            references: [
+              {
+                name: "Mrs Devora Gold",
+                relationship: "Teacher",
+                phone: "555-888-9999",
+              },
+            ],
+            additionalSections: [],
+          },
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+    });
+  });
+  await page.route("**/rest/v1/reference_links**", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: {
+        "content-range": "0-0/1",
+        "access-control-expose-headers": "Content-Range",
+      },
+      body: JSON.stringify([
+        {
+          id: 801,
+          account_id: single.account_id,
+          reference_id: 801,
+          shidduchim_id: shidduch.id,
+          resume_id: 101,
+          call_status: "not_started",
+          what_they_said: null,
+          conversation_log: [],
+          relationship_override: null,
+          reference_name_en: "Mrs Devora Gold",
+          reference_name_he: null,
+          reference_phone: "555-888-9999",
+          effective_relationship: "Teacher",
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+    });
+  });
+
+  await signIn(page, member.email!);
+  await page.goto(`${APP_URL}/#/shidduchim/${shidduch.id}/resume`);
+
+  await page
+    .getByRole("button", { name: /Open note for Mrs Devora Gold/ })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Note for Mrs Devora Gold" }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Type" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Write with pen" })).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Upload paper notes" }),
+  ).toBeVisible();
+
+  await page.getByRole("tab", { name: "Write with pen" }).click();
+  await expect(page.getByLabel("Handwriting canvas")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save picture" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Nothing is read or converted to text/),
+  ).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Upload paper notes" }).click();
+  await expect(page.getByRole("button", { name: "Files" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Camera" })).toBeVisible();
+  await expect(
+    page.getByText(/Nothing is read or converted to text/),
+  ).toBeVisible();
+});

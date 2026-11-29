@@ -1290,6 +1290,40 @@ describe("ResumeReadableSections", () => {
     await expect.element(note).not.toBeInTheDocument();
   });
 
+  it("keeps pen and paper pictures in the same Notes box without OCR", async () => {
+    const { screen } = await renderSections();
+    await screen
+      .getByRole("button", { name: /Open note for Chaim Feldman/i })
+      .click();
+
+    await expect
+      .element(screen.getByRole("tab", { name: "Type" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("tab", { name: "Write with pen" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("tab", { name: "Upload paper notes" }))
+      .toBeVisible();
+
+    await screen.getByRole("tab", { name: "Write with pen" }).click();
+    await expect.element(screen.getByLabel("Handwriting canvas")).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Save picture" }))
+      .toBeVisible();
+
+    await screen.getByRole("tab", { name: "Upload paper notes" }).click();
+    await expect
+      .element(screen.getByRole("button", { name: "Files" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Camera" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText(/Nothing is read or converted to text/))
+      .toBeVisible();
+  });
+
   it("uses linked rows as the source of truth and renders extra Diligence links", async () => {
     const { screen, getList } = await renderSections({
       addManualLink: true,
