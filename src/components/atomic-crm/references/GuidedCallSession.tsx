@@ -298,7 +298,7 @@ export const GuidedCallSession = ({
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
             rows={4}
-            className="text-base"
+            className="field-sizing-fixed h-48 min-h-48 max-h-48 resize-none overflow-y-auto text-base md:h-56 md:min-h-56 md:max-h-56"
             placeholder={translate(
               "crm.references.callMode.answerPlaceholder",
               {
