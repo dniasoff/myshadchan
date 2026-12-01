@@ -250,7 +250,7 @@ test("every reference call opens one picture-only Notes box", async ({
   // The phone action opens the bottom call-capture sheet. Its Notes action
   // must reach the same shared editor at the narrow Galaxy-sized viewport.
   await page
-    .getByRole("button", { name: "Log call", exact: true })
+    .getByRole("button", { name: "Log a call", exact: true })
     .first()
     .click();
   await expect(

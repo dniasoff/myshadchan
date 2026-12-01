@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { useDataProvider, useGetList, useNotify, useTranslate } from "ra-core";
-import type { Identifier } from "ra-core";
+import {
+  type Identifier,
+  useDataProvider,
+  useGetList,
+  useNotify,
+  useRefresh,
+  useTranslate,
+} from "ra-core";
 import { MessageSquare, StickyNote } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -9,11 +15,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { ReferenceLinkSummary, Resume, ShidduchSummary } from "../types";
 import type { CrmDataProvider } from "../providers/types";
-import { CallStatusChip } from "../references/CallStatusChip";
-import { CallCaptureSheet } from "../references/CallCaptureSheet";
-import { ReferencePhoneActions } from "../references/ReferencePhoneActions";
-import { ReferenceNoteEditor } from "../references/ReferenceNoteEditor";
 import { getCallStatusDescriptor } from "../references/callStatus";
+import { ReferenceLinkRow } from "../references/ReferenceLinkRow";
+import { ReferenceNoteEditor } from "../references/ReferenceNoteEditor";
+import { ReferencePhoneActions } from "../references/ReferencePhoneActions";
 import { splitPhoneValue } from "../references/phoneLinks";
 import { resumeSubjectFilter } from "./resumeSubject";
 import { sortResumeFilesNewestFirst } from "./useLatestResumeFile";
@@ -413,17 +418,6 @@ export function ResumeReadableSections({
         })}
       </h2>
       <CardContent className="flex flex-col gap-0 px-4 py-0 sm:px-6">
-        {visibleResumeFiles.length === 0 && hasParsedContent ? (
-          <div
-            className="my-5 rounded-xl border border-border bg-secondary/40 p-4 text-sm"
-            role="status"
-          >
-            <p className="font-semibold">Resume tab saved</p>
-            <p className="text-muted-foreground">
-              Saved from this text. You can review and edit it.
-            </p>
-          </div>
-        ) : null}
         {canOfferRead && newestFile ? (
           <div className="my-5 flex items-start gap-3 rounded-xl border border-dashed p-4 text-sm">
             <StickyNote
@@ -494,9 +488,9 @@ export function ResumeReadableSections({
             {hasReferenceContent ? (
               <ReferenceGroup
                 rows={referenceRows}
-                shidduchId={record.id}
                 isPending={areLinksPending}
                 hasLinks={(links ?? []).length > 0}
+                shidduchimId={record.id}
               />
             ) : null}
           </>
@@ -560,14 +554,14 @@ function ReadableItem({ item }: { item: DetailItem }): ReactElement {
 
 function ReferenceGroup({
   rows,
-  shidduchId,
   isPending,
   hasLinks,
+  shidduchimId,
 }: {
   rows: ReferenceRow[];
-  shidduchId: ShidduchSummary["id"];
   isPending: boolean;
   hasLinks: boolean;
+  shidduchimId: ShidduchSummary["id"];
 }): ReactElement {
   const translate = useTranslate();
   const loggedCount = rows.filter(
@@ -644,8 +638,8 @@ function ReferenceGroup({
               key={`${row.reference.name}-${row.link?.id ?? "unlinked"}-${index}`}
               reference={row.reference}
               link={row.link}
-              shidduchId={shidduchId}
               rowIndex={index}
+              shidduchimId={shidduchimId}
             />
           ))}
         </div>
@@ -657,45 +651,44 @@ function ReferenceGroup({
 function ReferenceResumeCard({
   reference,
   link,
-  shidduchId,
   rowIndex,
+  shidduchimId,
 }: {
   reference: ParsedResumeReference;
   link: ReferenceLinkSummary | null;
-  shidduchId: ShidduchSummary["id"];
   rowIndex: number;
+  shidduchimId: ShidduchSummary["id"];
 }): ReactElement {
-  if (!link) {
+  if (link) {
     return (
-      <UnlinkedReferenceResumeCard
-        reference={reference}
-        shidduchId={shidduchId}
-        rowIndex={rowIndex}
-      />
+      <ReferenceLinkRow reference={reference} link={link} rowIndex={rowIndex} />
     );
   }
 
   return (
-    <LinkedReferenceResumeCard
+    <UnlinkedResumeReferenceCard
       reference={reference}
-      link={link}
       rowIndex={rowIndex}
+      shidduchimId={shidduchimId}
     />
   );
 }
 
-function UnlinkedReferenceResumeCard({
+function UnlinkedResumeReferenceCard({
   reference,
-  shidduchId,
   rowIndex,
+  shidduchimId,
 }: {
   reference: ParsedResumeReference;
-  shidduchId: ShidduchSummary["id"];
   rowIndex: number;
+  shidduchimId: ShidduchSummary["id"];
 }): ReactElement {
   const dataProvider = useDataProvider<CrmDataProvider>();
   const notify = useNotify();
+  const refresh = useRefresh();
   const translate = useTranslate();
+  const [isAdding, setIsAdding] = useState(false);
+  const [isAmbiguous, setIsAmbiguous] = useState(false);
   const [resolvedLink, setResolvedLink] = useState<ReferenceLinkSummary | null>(
     null,
   );
@@ -725,21 +718,21 @@ function UnlinkedReferenceResumeCard({
       let referenceId = createdReferenceId.current;
       if (referenceId === null) {
         const created = await dataProvider.createReferenceForShidduch({
-          shidduchim_id: shidduchId,
+          shidduchim_id: shidduchimId,
           name_en: reference.name,
           relationship: reference.relationship ?? null,
           phone: reference.phone ?? null,
         });
         referenceId = created.id;
-        // Cache the committed RPC result before fetching the link. If that
-        // fetch fails, a retry must only look up the link, never create again.
+        // Keep the committed id so a failed lookup retry cannot create a
+        // duplicate person.
         createdReferenceId.current = referenceId;
       }
       const { data: links } = await dataProvider.getList<ReferenceLinkSummary>(
         "reference_links",
         {
           filter: {
-            shidduchim_id: shidduchId,
+            shidduchim_id: shidduchimId,
             reference_id: referenceId,
           },
           pagination: { page: 1, perPage: 1 },
@@ -763,10 +756,41 @@ function UnlinkedReferenceResumeCard({
     }
   };
 
-  const noteAriaLabel = translate("crm.entity360.resume.readable.noteOpen", {
-    name: reference.name,
-    _: "Open note for %{name}",
-  });
+  const addToList = async () => {
+    setIsAdding(true);
+    try {
+      const result = await dataProvider.addResumeReferenceToShidduch({
+        shidduchim_id: shidduchimId,
+        name_en: reference.name,
+        relationship: reference.relationship || null,
+        phone: reference.phone || null,
+      });
+      if (result.status === "ambiguous") {
+        setIsAmbiguous(true);
+        notify(
+          "We found more than one matching person. Please choose the right one in your reference book before adding this reference.",
+          { type: "warning" },
+        );
+        return;
+      }
+      notify(
+        translate("crm.entity360.resume.readable.referenceAdded", {
+          _: "Added to your reference list.",
+        }),
+        { type: "success" },
+      );
+      refresh();
+    } catch {
+      notify(
+        translate("crm.entity360.resume.readable.referenceAddError", {
+          _: "We could not add this reference. Try again.",
+        }),
+        { type: "error" },
+      );
+    } finally {
+      setIsAdding(false);
+    }
+  };
 
   return (
     <article
@@ -797,20 +821,39 @@ function UnlinkedReferenceResumeCard({
           ref={noteTriggerRef}
           type="button"
           variant="outline"
-          size="icon"
-          aria-label={noteAriaLabel}
+          aria-label={`Open note for ${reference.name}`}
           aria-expanded={isNoteOpen}
           aria-haspopup="dialog"
           aria-busy={isResolving}
           disabled={isResolving}
-          className="relative shrink-0"
+          className="relative min-h-11 min-w-11 shrink-0 gap-1.5 px-3"
           onClick={() => void openNote()}
         >
-          <MessageSquare aria-hidden="true" />
+          <MessageSquare className="size-4" aria-hidden="true" />
+          <span>Notes</span>
         </Button>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         <span className="text-muted-foreground">Not logged</span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-2 min-h-11"
+          disabled={isAdding || isAmbiguous}
+          onClick={() => void addToList()}
+        >
+          {translate("crm.entity360.resume.readable.addReference", {
+            _: "Add to my list",
+          })}
+        </Button>
+        {isAmbiguous ? (
+          <p role="alert" className="mt-2 text-sm text-muted-foreground">
+            We found more than one matching person. Choose the right one in your
+            reference book before adding this reference.
+          </p>
+        ) : null}
       </div>
       {resolvedLink ? (
         <ReferenceNoteEditor
@@ -820,146 +863,6 @@ function UnlinkedReferenceResumeCard({
           onOpenChange={setIsNoteOpen}
         />
       ) : null}
-    </article>
-  );
-}
-
-function LinkedReferenceResumeCard({
-  reference,
-  link,
-  rowIndex,
-}: {
-  reference: ParsedResumeReference;
-  link: ReferenceLinkSummary;
-  rowIndex: number;
-}): ReactElement {
-  const translate = useTranslate();
-  const [isNoteOpen, setIsNoteOpen] = useState(false);
-  const [isCallCaptureOpen, setIsCallCaptureOpen] = useState(false);
-  const noteTriggerRef = useRef<HTMLButtonElement>(null);
-  const manualLogTriggerRef = useRef<HTMLButtonElement>(null);
-  const didOpenNote = useRef(false);
-
-  useEffect(() => {
-    if (isNoteOpen) {
-      didOpenNote.current = true;
-    } else if (didOpenNote.current) {
-      didOpenNote.current = false;
-      requestAnimationFrame(() => noteTriggerRef.current?.focus());
-    }
-  }, [isNoteOpen]);
-
-  const displayRelationship =
-    link.effective_relationship || reference.relationship;
-  const displayPhone = link.reference_phone || reference.phone;
-  const displayName =
-    asText(link.reference_name_en) ||
-    asText(link.reference_name_he) ||
-    reference.name;
-  const noteExists = Boolean(link.what_they_said?.trim());
-  const noteAriaLabel = `${translate("crm.entity360.resume.readable.noteOpen", {
-    name: displayName,
-    _: "Open note for %{name}",
-  })}${
-    noteExists
-      ? `; ${translate("crm.entity360.resume.readable.noteSavedAria", {
-          _: "note saved",
-        })}`
-      : ""
-  }`;
-
-  const callStatus = getCallStatusDescriptor(link.call_status);
-  const lastCallAt = [...(link.conversation_log ?? [])].sort((a, b) =>
-    a.at < b.at ? 1 : a.at > b.at ? -1 : 0,
-  )[0]?.at;
-  const formattedCallDate = lastCallAt
-    ? new Intl.DateTimeFormat("en-US", {
-        month: "short",
-        day: "numeric",
-      }).format(new Date(lastCallAt))
-    : null;
-
-  return (
-    <article
-      className="min-w-0 rounded-xl border p-3 outline-none"
-      data-reference-row-index={rowIndex}
-      tabIndex={-1}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p dir="auto" className="break-words text-sm font-semibold">
-            {displayName}
-          </p>
-          {displayRelationship ? (
-            <p
-              dir="auto"
-              className="mt-1 break-words text-sm text-muted-foreground"
-            >
-              {displayRelationship}
-            </p>
-          ) : null}
-          <ReferencePhoneActions
-            phone={displayPhone}
-            referenceName={displayName}
-            referenceLink={link}
-            manualLogRef={manualLogTriggerRef}
-            onManualLog={() => setIsCallCaptureOpen(true)}
-            className={resumePhoneActionsClassName(displayPhone)}
-          />
-        </div>
-        <Button
-          ref={noteTriggerRef}
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label={noteAriaLabel}
-          aria-expanded={isNoteOpen}
-          aria-haspopup="dialog"
-          className="relative shrink-0"
-          onClick={() => setIsNoteOpen(true)}
-        >
-          <MessageSquare aria-hidden="true" />
-          {noteExists ? (
-            <span
-              className="absolute right-1 top-1 size-2 rounded-full bg-primary"
-              aria-hidden="true"
-            />
-          ) : null}
-        </Button>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-        {callStatus.id === "not_started" ? (
-          <span className="text-muted-foreground">Not logged</span>
-        ) : (
-          <>
-            <CallStatusChip status={link.call_status} />
-            {formattedCallDate ? (
-              <span className="text-muted-foreground">
-                · {formattedCallDate}
-              </span>
-            ) : null}
-            <span aria-label="Logged" className="font-semibold text-primary">
-              ✓
-            </span>
-          </>
-        )}
-      </div>
-      <ReferenceNoteEditor
-        link={link}
-        referenceName={displayName}
-        open={isNoteOpen}
-        onOpenChange={setIsNoteOpen}
-      />
-      <CallCaptureSheet
-        link={link}
-        open={isCallCaptureOpen}
-        onOpenChange={(open) => {
-          setIsCallCaptureOpen(open);
-          if (!open) {
-            requestAnimationFrame(() => manualLogTriggerRef.current?.focus());
-          }
-        }}
-      />
     </article>
   );
 }

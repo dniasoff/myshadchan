@@ -32,7 +32,11 @@ const runConcurrent = async (sql: string): Promise<string> => {
     return result.stdout;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (/timed out|ETIMEDOUT|statement timeout|lock timeout/i.test(message)) {
+    if (
+      /timed out|ETIMEDOUT|statement timeout|lock timeout|deadlock detected|40P01/i.test(
+        message,
+      )
+    ) {
       throw new Error(`concurrency session timed out: ${message}`);
     }
     // Account deletion is expected to reject while the fixture still owns
@@ -40,6 +44,39 @@ const runConcurrent = async (sql: string): Promise<string> => {
     // freedom, so a normal SQL rejection is still a completed session.
     return message;
   }
+};
+
+const runPsqlUntil = (
+  sql: string,
+  markerText: string,
+): { ready: Promise<void>; done: Promise<string> } => {
+  let resolveReady!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    resolveReady = resolve;
+  });
+
+  const done = new Promise<string>((resolve, reject) => {
+    const child = execFile(
+      "psql",
+      [DB_URL, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", "-"],
+      { encoding: "utf8", timeout: 10_000 },
+      (error, stdout, stderr) => {
+        if (error) {
+          reject(new Error(`psql exited with an error: ${stderr || stdout}`));
+          return;
+        }
+        resolve(stdout);
+      },
+    );
+    let output = "";
+    child.stdout?.on("data", (chunk: Buffer) => {
+      output += chunk.toString();
+      if (output.includes(markerText)) resolveReady();
+    });
+    child.stdin?.end(sql);
+  });
+
+  return { ready, done };
 };
 
 const setup = (): {
@@ -115,6 +152,46 @@ select public.delete_account_data(${accountId}, ${sqlLiteral(userId)}::uuid, fal
       runConcurrent(deleteSql),
       runConcurrent(accountDeleteSql),
     ]);
+  });
+
+  it("locks the shidduch before the storage fence during resume reference add", async () => {
+    expect(setupError).toBeUndefined();
+    expect(fixture).toBeDefined();
+    const { accountId, shidduchId } = fixture!;
+    const auth = `set role authenticated;
+set request.jwt.claims = '{"sub":"${userId}","role":"authenticated"}';`;
+    // Establish the active context before either session takes the parent
+    // row lock. Otherwise the context write becomes a third lock in the
+    // interleaving and obscures the parent -> fence ordering under test.
+    run(`${auth}
+select public.set_active_context(${accountId});`);
+    const parentLock = runPsqlUntil(
+      `${auth}
+begin;
+set local statement_timeout = '5s';
+select id from public.shidduchim
+where id = ${shidduchId} and account_id = ${accountId}
+for update;
+select 'PARENT_LOCK_HELD';
+select pg_sleep(1);
+select public.delete_shidduch(${shidduchId});
+commit;
+`,
+      "PARENT_LOCK_HELD",
+    );
+
+    await parentLock.ready;
+    const addOutput = await runConcurrent(`${auth}
+set local statement_timeout = '5s';
+select public.add_resume_reference_to_shidduch(
+  ${shidduchId}, 'Concurrent Reference', null, 'friend', '555-555-5555'
+);
+`);
+    const deleteOutput = await parentLock.done;
+
+    expect(`${addOutput}\n${deleteOutput}`).not.toMatch(
+      /deadlock detected|40P01|statement timeout|lock timeout/i,
+    );
   });
 
   it("cleans the fixture after the concurrency checks", () => {
