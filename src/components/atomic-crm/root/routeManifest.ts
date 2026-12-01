@@ -6,6 +6,7 @@ import { OAuthConsentPage } from "@/components/supabase/oauth-consent-page";
 import { BillingPage } from "../billing/BillingPage";
 import { ConnectionAccept } from "../connections/ConnectionAccept";
 import connections from "../connections";
+import { HelpPage } from "../help/HelpPage";
 import inbox from "../inbox";
 import { ShareTarget } from "../inbox/ShareTarget";
 import type { ContextKind } from "../layout/navItems";
@@ -132,6 +133,12 @@ export const CUSTOM_ROUTES: CustomRouteEntry[] = [
     surface: "both",
     chrome: "shell",
     contextKind: "household",
+  },
+  {
+    path: HelpPage.path,
+    Component: HelpPage,
+    surface: "both",
+    chrome: "shell",
   },
   // Story 8.1 review fix (F5): files a household-domain `inbox_items` row
   // and navigates to the (already guarded) `/inbox_items` — a shadchanus

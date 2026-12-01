@@ -1,6 +1,7 @@
 import {
   BellRing,
   Handshake,
+  Info,
   Inbox,
   KanbanSquare,
   LayoutDashboard,
@@ -29,7 +30,7 @@ export interface NavItem {
 }
 
 /**
- * The 7 foundation nav destinations, in display order (Story 4.4). Deliberately
+ * The 8 foundation nav destinations, in display order (Story 4.4). Deliberately
  * excludes every generic CRM resource — this is a shidduchim app, not a general
  * CRM (foundation-plan §2). `references` is also deliberately absent: RULING 7
  * (`entity360/ad24Conformance.ts`'s `NO_BROWSE_SURFACE_ENTITIES`) — a reference
@@ -87,6 +88,13 @@ export const PRIMARY_NAV: NavItem[] = [
     labelDefault: "Settings",
     icon: Settings,
     tourId: "settings",
+  },
+  {
+    to: "/help",
+    labelKey: "crm.navigation.help",
+    labelDefault: "Help",
+    icon: Info,
+    tourId: "help",
   },
 ];
 
@@ -147,6 +155,13 @@ export const SHADCHANUS_NAV: NavItem[] = [
     labelDefault: "Settings",
     icon: Settings,
     tourId: "settings",
+  },
+  {
+    to: "/help",
+    labelKey: "crm.navigation.help",
+    labelDefault: "Help",
+    icon: Info,
+    tourId: "help",
   },
 ];
 

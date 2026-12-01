@@ -888,6 +888,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/references/referencePaperNote.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/references/phoneLinks.ts",
           "type": "registry:component"
         },
@@ -929,6 +933,10 @@
         },
         {
           "path": "src/components/atomic-crm/references/ReferencePhoneActions.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/references/ReferencePaperNotePreview.tsx",
           "type": "registry:component"
         },
         {
@@ -1773,6 +1781,14 @@
         },
         {
           "path": "src/components/atomic-crm/inbox/AddToInboxDialog.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/help/helpCopy.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/help/HelpPage.tsx",
           "type": "registry:component"
         },
         {
