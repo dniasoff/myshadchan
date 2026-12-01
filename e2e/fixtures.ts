@@ -591,6 +591,10 @@ export async function fetchOtpCode(email: string): Promise<string> {
  */
 async function signIn(page: Page, email: string) {
   await page.goto(`${APP_URL}/#/login`);
+  // The auth shell is a lazy chunk. On a cold Vite start (especially at the
+  // 390px mobile project) the loading fallback can outlive Playwright's
+  // five-second action timeout even though the login page is healthy.
+  await expect(page.getByLabel("Email")).toBeVisible({ timeout: 30_000 });
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Send code" }).click();
 

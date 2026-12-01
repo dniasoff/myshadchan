@@ -1,13 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import {
+  type Identifier,
   useDataProvider,
   useGetList,
   useNotify,
   useRefresh,
   useTranslate,
 } from "ra-core";
-import { StickyNote } from "lucide-react";
+import { MessageSquare, StickyNote } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -16,6 +17,7 @@ import type { ReferenceLinkSummary, Resume, ShidduchSummary } from "../types";
 import type { CrmDataProvider } from "../providers/types";
 import { getCallStatusDescriptor } from "../references/callStatus";
 import { ReferenceLinkRow } from "../references/ReferenceLinkRow";
+import { ReferenceNoteEditor } from "../references/ReferenceNoteEditor";
 import { ReferencePhoneActions } from "../references/ReferencePhoneActions";
 import { splitPhoneValue } from "../references/phoneLinks";
 import { resumeSubjectFilter } from "./resumeSubject";
@@ -687,6 +689,72 @@ function UnlinkedResumeReferenceCard({
   const translate = useTranslate();
   const [isAdding, setIsAdding] = useState(false);
   const [isAmbiguous, setIsAmbiguous] = useState(false);
+  const [resolvedLink, setResolvedLink] = useState<ReferenceLinkSummary | null>(
+    null,
+  );
+  const [isNoteOpen, setIsNoteOpen] = useState(false);
+  const [isResolving, setIsResolving] = useState(false);
+  const noteTriggerRef = useRef<HTMLButtonElement>(null);
+  const didOpenNote = useRef(false);
+  const createdReferenceId = useRef<Identifier | null>(null);
+
+  useEffect(() => {
+    if (isNoteOpen) {
+      didOpenNote.current = true;
+    } else if (didOpenNote.current) {
+      didOpenNote.current = false;
+      requestAnimationFrame(() => noteTriggerRef.current?.focus());
+    }
+  }, [isNoteOpen]);
+
+  const openNote = async () => {
+    if (resolvedLink) {
+      setIsNoteOpen(true);
+      return;
+    }
+    if (isResolving) return;
+    setIsResolving(true);
+    try {
+      let referenceId = createdReferenceId.current;
+      if (referenceId === null) {
+        const created = await dataProvider.createReferenceForShidduch({
+          shidduchim_id: shidduchimId,
+          name_en: reference.name,
+          relationship: reference.relationship ?? null,
+          phone: reference.phone ?? null,
+        });
+        referenceId = created.id;
+        // Keep the committed id so a failed lookup retry cannot create a
+        // duplicate person.
+        createdReferenceId.current = referenceId;
+      }
+      const { data: links } = await dataProvider.getList<ReferenceLinkSummary>(
+        "reference_links",
+        {
+          filter: {
+            shidduchim_id: shidduchimId,
+            reference_id: referenceId,
+          },
+          pagination: { page: 1, perPage: 1 },
+          sort: { field: "created_at", order: "DESC" },
+        },
+      );
+      const link = links[0];
+      if (!link)
+        throw new Error("We could not link this reference. Try again.");
+      setResolvedLink(link);
+      setIsNoteOpen(true);
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "We could not open this note. Try again.",
+        { type: "error" },
+      );
+    } finally {
+      setIsResolving(false);
+    }
+  };
 
   const addToList = async () => {
     setIsAdding(true);
@@ -730,24 +798,45 @@ function UnlinkedResumeReferenceCard({
       data-reference-row-index={rowIndex}
       tabIndex={-1}
     >
-      <div className="min-w-0">
-        <p dir="auto" className="break-words text-sm font-semibold">
-          {reference.name}
-        </p>
-        {reference.relationship ? (
-          <p
-            dir="auto"
-            className="mt-1 break-words text-sm text-muted-foreground"
-          >
-            {reference.relationship}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p dir="auto" className="break-words text-sm font-semibold">
+            {reference.name}
           </p>
-        ) : null}
-        <ReferencePhoneActions
-          phone={reference.phone}
-          referenceName={reference.name}
-          className={resumePhoneActionsClassName(reference.phone)}
-        />
-        <p className="mt-3 text-xs text-muted-foreground">Not logged</p>
+          {reference.relationship ? (
+            <p
+              dir="auto"
+              className="mt-1 break-words text-sm text-muted-foreground"
+            >
+              {reference.relationship}
+            </p>
+          ) : null}
+          <ReferencePhoneActions
+            phone={reference.phone}
+            referenceName={reference.name}
+            className={resumePhoneActionsClassName(reference.phone)}
+          />
+        </div>
+        <Button
+          ref={noteTriggerRef}
+          type="button"
+          variant="outline"
+          aria-label={`Open note for ${reference.name}`}
+          aria-expanded={isNoteOpen}
+          aria-haspopup="dialog"
+          aria-busy={isResolving}
+          disabled={isResolving}
+          className="relative min-h-11 min-w-11 shrink-0 gap-1.5 px-3"
+          onClick={() => void openNote()}
+        >
+          <MessageSquare className="size-4" aria-hidden="true" />
+          <span>Notes</span>
+        </Button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-muted-foreground">Not logged</span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
         <Button
           type="button"
           variant="outline"
@@ -766,6 +855,14 @@ function UnlinkedResumeReferenceCard({
           </p>
         ) : null}
       </div>
+      {resolvedLink ? (
+        <ReferenceNoteEditor
+          link={resolvedLink}
+          referenceName={reference.name}
+          open={isNoteOpen}
+          onOpenChange={setIsNoteOpen}
+        />
+      ) : null}
     </article>
   );
 }
