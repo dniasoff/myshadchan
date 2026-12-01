@@ -5,6 +5,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 test("opens Help from the phone More menu", async ({
   page,
   createMember,
+  createSingle,
   signIn,
 }) => {
   const member = await createMember({
@@ -12,11 +13,10 @@ test("opens Help from the phone More menu", async ({
     last_name: "Shadchan",
     email: `e2e-help-${Date.now()}@example.com`,
   });
+  await createSingle({ member, first_name_en: "Chaya" });
 
   await signIn(page, member.email!);
-  await page.locator('[data-tour="nav-more"]').evaluate((button) => {
-    (button as unknown as { click: () => void }).click();
-  });
+  await page.getByRole("button", { name: "More" }).click();
 
   const helpItem = page.getByRole("menuitem", { name: "Help" });
   await expect(helpItem).toBeVisible();
