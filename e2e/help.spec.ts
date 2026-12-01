@@ -33,6 +33,8 @@ test("opens Help from the phone More menu", async ({
     page.getByText("Upload paper notes", { exact: false }),
   ).toBeVisible();
   expect(
-    await page.locator("body").evaluate((body) => body.scrollWidth),
+    await page
+      .locator("body")
+      .evaluate((body) => (body as HTMLElement).scrollWidth),
   ).toBeLessThanOrEqual(390);
 });
