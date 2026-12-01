@@ -1,23 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { useDataProvider, useNotify, useRefresh, useTranslate } from "ra-core";
+import { useTranslate } from "ra-core";
 import { MessageSquare } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
 
-import type { CrmDataProvider } from "../providers/types";
 import type { ReferenceLinkSummary } from "../types";
 import { CallCaptureSheet } from "./CallCaptureSheet";
 import { CallStatusChip } from "./CallStatusChip";
 import { getCallStatusDescriptor } from "./callStatus";
+import { ReferenceNoteEditor } from "./ReferenceNoteEditor";
 import { ReferencePhoneActions } from "./ReferencePhoneActions";
 import { splitPhoneValue } from "./phoneLinks";
 
@@ -187,131 +179,5 @@ export const ReferenceLinkRow = ({
     </article>
   );
 };
-
-function ReferenceNoteEditor({
-  link,
-  referenceName,
-  open,
-  onOpenChange,
-}: {
-  link: ReferenceLinkSummary;
-  referenceName: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}): ReactElement {
-  const dataProvider = useDataProvider<CrmDataProvider>();
-  const notify = useNotify();
-  const refresh = useRefresh();
-  const translate = useTranslate();
-  const [note, setNote] = useState(link.what_they_said ?? "");
-  const [isSaving, setIsSaving] = useState(false);
-  const noteDirty = useRef(false);
-
-  useEffect(() => {
-    if (open && !noteDirty.current) setNote(link.what_they_said ?? "");
-  }, [link.what_they_said, open]);
-
-  const saveNote = async () => {
-    const nextNote = note.trim();
-    const previousNote = (link.what_they_said ?? "").trim();
-    if (!nextNote && previousNote) return;
-    if (nextNote === previousNote) {
-      noteDirty.current = false;
-      onOpenChange(false);
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      await dataProvider.logReferenceCall({
-        reference_link_id: link.id,
-        what_they_said: nextNote,
-        source: "manual",
-      });
-      refresh();
-      noteDirty.current = false;
-      onOpenChange(false);
-      notify(
-        translate("crm.entity360.resume.readable.noteSaved", {
-          _: "Saved to the call log.",
-        }),
-        { type: "success" },
-      );
-    } catch {
-      notify(
-        translate("crm.entity360.resume.readable.saveError", {
-          _: "We could not save this. Nothing was changed. Try again.",
-        }),
-        { type: "error" },
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  return (
-    <Sheet
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (nextOpen && !noteDirty.current) {
-          setNote(link.what_they_said ?? "");
-        }
-        onOpenChange(nextOpen);
-      }}
-    >
-      <SheetContent
-        side="bottom"
-        className="max-h-[92dvh] overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))] md:bottom-auto md:left-1/2 md:right-auto md:top-1/2 md:w-[min(92vw,32rem)] md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-xl md:border"
-      >
-        <SheetHeader className="pe-12">
-          <SheetTitle>
-            {translate("crm.entity360.resume.readable.noteTitle", {
-              name: referenceName,
-              _: "Note for %{name}",
-            })}
-          </SheetTitle>
-          <SheetDescription>
-            {translate("crm.entity360.resume.readable.noteDescription", {
-              _: "Write only what the reference said.",
-            })}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex flex-col gap-3 px-4 pb-4 md:px-6">
-          <Textarea
-            aria-label={`What ${referenceName} said`}
-            dir="auto"
-            value={note}
-            onChange={(event) => {
-              noteDirty.current = true;
-              setNote(event.target.value);
-            }}
-            rows={5}
-            className="text-base"
-          />
-          <Button
-            type="button"
-            size="lg"
-            disabled={
-              isSaving || (!note.trim() && Boolean(link.what_they_said?.trim()))
-            }
-            onClick={() => void saveNote()}
-            className="min-h-11 w-full"
-          >
-            {translate("crm.entity360.resume.readable.saveNote", {
-              _: "Save note",
-            })}
-          </Button>
-          {!note.trim() && link.what_they_said?.trim() ? (
-            <p className="text-xs text-muted-foreground">
-              {translate("crm.entity360.resume.readable.noteEmpty", {
-                _: "Write a note to save it.",
-              })}
-            </p>
-          ) : null}
-        </div>
-      </SheetContent>
-    </Sheet>
-  );
-}
 
 const asText = (value?: string | null): string => value?.trim() ?? "";

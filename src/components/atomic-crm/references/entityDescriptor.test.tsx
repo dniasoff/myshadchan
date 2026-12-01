@@ -415,6 +415,9 @@ describe("referencesDescriptor — the Conversations tab renders RepeatRecogniti
     await expect
       .element(screen.getByText("Distinctive Call Log Text"))
       .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Notes", exact: true }))
+      .toBeInTheDocument();
   });
 });
 

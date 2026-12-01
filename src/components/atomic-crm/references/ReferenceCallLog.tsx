@@ -8,6 +8,7 @@ import type { ReferenceLinkSummary } from "../types";
 import { CallStatusChip } from "./CallStatusChip";
 import { CallCaptureSheet } from "./CallCaptureSheet";
 import { GuidedCallSession } from "./GuidedCallSession";
+import { ReferenceNoteEditor } from "./ReferenceNoteEditor";
 import { ReferencePaperNotePreview } from "./ReferencePaperNotePreview";
 import { sortConversationLog } from "./callStatus";
 import { useCallSession } from "./useCallSession";
@@ -32,7 +33,11 @@ const LinkCard = ({
 }) => {
   const translate = useTranslate();
   const [isCapturing, setIsCapturing] = useState(false);
+  const [isNoteOpen, setIsNoteOpen] = useState(false);
   const log = sortConversationLog(link.conversation_log);
+
+  const referenceName =
+    link.reference_name_en || link.reference_name_he || "Reference";
 
   const shidduchName =
     link.shidduch_name_en ||
@@ -110,6 +115,17 @@ const LinkCard = ({
           <Button
             type="button"
             variant="outline"
+            aria-haspopup="dialog"
+            aria-expanded={isNoteOpen}
+            className="transition-transform duration-[160ms]
+              ease-[var(--ease-spring)] active:scale-[0.97]"
+            onClick={() => setIsNoteOpen(true)}
+          >
+            Notes
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
             className="transition-transform duration-[160ms]
               ease-[var(--ease-spring)] active:scale-[0.97]"
             onClick={() => setIsCapturing(true)}
@@ -135,6 +151,12 @@ const LinkCard = ({
           link={link}
           open={isCapturing}
           onOpenChange={setIsCapturing}
+        />
+        <ReferenceNoteEditor
+          link={link}
+          referenceName={referenceName}
+          open={isNoteOpen}
+          onOpenChange={setIsNoteOpen}
         />
       </CardContent>
     </Card>
