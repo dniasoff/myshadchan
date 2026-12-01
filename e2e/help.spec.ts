@@ -35,6 +35,8 @@ test("opens Help from the phone More menu", async ({
   expect(
     await page
       .locator("body")
-      .evaluate((body) => (body as HTMLElement).scrollWidth),
+      .evaluate(
+        (body) => (body as unknown as { scrollWidth: number }).scrollWidth,
+      ),
   ).toBeLessThanOrEqual(390);
 });
