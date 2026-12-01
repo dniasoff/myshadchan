@@ -174,11 +174,45 @@ describe("OriginalResumeTab WhatsApp picture handling", () => {
 
     await expect
       .element(
+        screen.getByText("This resume arrived as a picture.", {
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Copy" }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(
         screen.getByText(
           "This message has no resume text. The resume is in the picture.",
         ),
       )
       .toBeInTheDocument();
+    await expect
+      .element(
+        screen.getByRole("img", {
+          name: "Private picture from WhatsApp: resume.jpg",
+        }),
+      )
+      .toHaveClass("w-full", "object-contain");
+    await expect
+      .element(
+        screen.getByRole("button", { name: "View original resume picture" }),
+      )
+      .toBeInTheDocument();
+    await screen
+      .getByRole("button", { name: "View original resume picture" })
+      .click();
+    await expect.element(screen.getByRole("dialog")).toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("heading", { name: "Original resume picture" }))
+      .toBeInTheDocument();
+    await screen.getByRole("button", { name: "Close photo viewer" }).click();
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText("Photo from Ronit", { exact: false }))
+      .toHaveClass("text-muted-foreground");
     await expect
       .element(
         screen.getByRole("button", { name: "Use this picture as Photo" }),

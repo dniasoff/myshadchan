@@ -356,6 +356,66 @@ test.describe("WhatsApp picture footer handling", () => {
     await expect(page.getByText("Photo from Ronit")).toBeVisible();
   });
 
+  test("shows a picture-only original resume large and opens it full size", async ({
+    page,
+    createMember,
+    createSingle,
+    createShidduch,
+    signIn,
+  }) => {
+    const member = await createMember({
+      first_name: "Ronit",
+      last_name: "OriginalPicture",
+      email: `e2e-original-picture-${Date.now()}@example.com`,
+    });
+    const single = await createSingle({
+      member,
+      first_name_en: "Tamar Original",
+    });
+    const existing = await createShidduch({
+      accountId: single.account_id as number,
+      singleId: single.id as number,
+      nameEn: "Picture Original",
+    });
+    await signIn(page, member.email!);
+
+    const shareKey = randomUUID();
+    await seedSharedPhoto(page, shareKey);
+    await page.goto(
+      `${APP_URL}/#/share?shareKey=${shareKey}&text=${encodeURIComponent(
+        "Photo from Ronit\nSent from WhatsApp",
+      )}&url=${encodeURIComponent("https://wa.me/972501234567")}`,
+    );
+
+    const searchBox = page.getByPlaceholder(
+      "Or link to an existing suggestion…",
+    );
+    await searchBox.fill("Picture Original");
+    await expect(page.getByText("Picture Original")).toBeVisible({
+      timeout: 15000,
+    });
+    await page.getByRole("button", { name: "Link" }).click();
+    await expect(page).toHaveURL(/#\/inbox_items/);
+
+    await page.goto(`${APP_URL}/#/shidduchim/${existing.id}/original-resume`);
+    await expect(
+      page.getByText("This resume arrived as a picture.", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy" })).toHaveCount(0);
+    const picture = page.getByRole("img", {
+      name: "Private picture from WhatsApp: resume.jpg",
+    });
+    await expect(picture).toHaveClass(/w-full/);
+    await expect(picture).toHaveClass(/object-contain/);
+    await page
+      .getByRole("button", { name: "View original resume picture" })
+      .click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Original resume picture" }),
+    ).toBeVisible();
+  });
+
   test("keeps a text-only footer on the normal text-reading path", async ({
     page,
     createMember,
