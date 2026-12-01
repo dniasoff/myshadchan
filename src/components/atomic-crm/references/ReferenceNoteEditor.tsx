@@ -491,7 +491,7 @@ export function ReferenceNoteEditor({
                   setNote(event.target.value);
                 }}
                 rows={5}
-                className="text-base"
+                className="field-sizing-fixed h-48 min-h-48 max-h-48 resize-none overflow-y-auto text-base md:h-56 md:min-h-56 md:max-h-56"
               />
               <Button
                 type="button"

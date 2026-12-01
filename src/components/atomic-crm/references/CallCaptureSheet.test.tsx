@@ -155,6 +155,18 @@ describe("CallCaptureSheet — falls back to the universal questions (AC 2)", ()
 });
 
 describe("CallCaptureSheet — the save path is unchanged (AC 3)", () => {
+  it("keeps the call note textarea fixed and scrollable", async () => {
+    const { screen } = await renderCallCaptureSheet(buildLink());
+
+    const textareaElement = await screen
+      .getByLabelText("What they said")
+      .element();
+    expect(textareaElement.className).toContain("field-sizing-fixed");
+    expect(textareaElement.className).toContain("overflow-y-auto");
+    expect(textareaElement.className).toContain("resize-none");
+    expect(textareaElement.className).toContain("h-48");
+  });
+
   it("logs the call with the selected status and note, and closes the sheet", async () => {
     // Arrange
     const link = buildLink({ effective_relationship: "neighbour" });

@@ -183,6 +183,22 @@ describe("GuidedCallSession responsive layout (AC-11)", () => {
     await expect.element(textarea).toBeVisible();
   });
 
+  it("keeps the answer textarea fixed and scrollable", async () => {
+    const { dataProvider } = createFakeDataProvider();
+    const screen = await renderWithRouter(
+      "/references/1?call=123&step=1",
+      links,
+      dataProvider,
+    );
+
+    const textarea = screen.getByPlaceholder("Type their answer here…");
+    const textareaElement = await textarea.element();
+    expect(textareaElement.className).toContain("field-sizing-fixed");
+    expect(textareaElement.className).toContain("overflow-y-auto");
+    expect(textareaElement.className).toContain("resize-none");
+    expect(textareaElement.className).toContain("h-48");
+  });
+
   it("shows the primary action button at 390px", async () => {
     await page.viewport(390, 720);
     const { dataProvider } = createFakeDataProvider();

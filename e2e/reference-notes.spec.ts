@@ -144,6 +144,48 @@ test("every reference call opens one picture-only Notes box", async ({
     page.getByRole("tab", { name: "Upload paper notes" }),
   ).toBeVisible();
 
+  const typedNote = page.getByRole("textbox", {
+    name: "What Mrs Devora Gold said",
+  });
+  await expect(typedNote).toBeVisible();
+  const initialHeight = await typedNote.evaluate((element) => {
+    const textarea = element as unknown as {
+      getBoundingClientRect: () => { height: number };
+    };
+    return textarea.getBoundingClientRect().height;
+  });
+  await expect(typedNote).toHaveCSS("field-sizing", "fixed");
+  await expect(typedNote).toHaveCSS("overflow-y", "auto");
+  await expect(typedNote).toHaveCSS("resize", "none");
+
+  const longNote =
+    "The reference shared a detailed answer about the family, school, and community. ".repeat(
+      70,
+    );
+  expect(longNote.length).toBeGreaterThan(5000);
+  await typedNote.fill(longNote);
+  await typedNote.press("End");
+
+  const noteMetrics = await typedNote.evaluate((element) => {
+    const textarea = element as unknown as {
+      getBoundingClientRect: () => { height: number };
+      clientHeight: number;
+      scrollHeight: number;
+      scrollTop: number;
+    };
+    return {
+      height: textarea.getBoundingClientRect().height,
+      clientHeight: textarea.clientHeight,
+      scrollHeight: textarea.scrollHeight,
+      scrollTop: textarea.scrollTop,
+    };
+  });
+  expect(noteMetrics.height).toBe(initialHeight);
+  expect(noteMetrics.scrollHeight).toBeGreaterThan(noteMetrics.clientHeight);
+  expect(noteMetrics.scrollTop).toBeGreaterThan(0);
+  await expect(page.getByRole("button", { name: "Save note" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+
   for (const label of ["Type", "Write with pen", "Upload paper notes"]) {
     const button = page.getByRole("tab", { name: label });
     await expect(button).toHaveCSS("min-height", "44px");
