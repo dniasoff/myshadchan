@@ -6,7 +6,7 @@ import {
   useNotify,
   useRecordContext,
 } from "ra-core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -30,6 +30,7 @@ import {
 } from "../inbox/whatsappText";
 import { useParseResume } from "../inbox/useParseResume";
 import { preserveResumeSourceMarker } from "../inbox/ShareTarget.helpers";
+import { PhotoLightbox } from "./PhotoLightbox";
 
 function isPictureAttachment(attachment: InboxAttachment): boolean {
   return (
@@ -89,6 +90,10 @@ function WhatsAppTextSource({
   const [picturePreviewErrors, setPicturePreviewErrors] = useState<
     Record<string, boolean>
   >({});
+  const [pictureViewer, setPictureViewer] = useState<{
+    url: string;
+  } | null>(null);
+  const pictureOpenerRef = useRef<HTMLElement | null>(null);
   const { parse } = useParseResume();
   const pictures = useMemo(
     () => (capture.attachments ?? []).filter(isPictureAttachment),
@@ -319,29 +324,44 @@ function WhatsAppTextSource({
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-border bg-secondary/40 p-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="font-medium">This resume arrived as text. Here it is.</p>
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11"
-          onClick={() => void copySource()}
-        >
-          Copy
-        </Button>
+        <p className="font-medium">
+          {hasNoResumeText
+            ? "This resume arrived as a picture."
+            : "This resume arrived as text. Here it is."}
+        </p>
+        {!hasNoResumeText ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => void copySource()}
+          >
+            Copy
+          </Button>
+        ) : null}
       </div>
-      <p
-        className="whitespace-pre-wrap break-words text-sm leading-relaxed"
-        dir="auto"
-      >
-        {parsed.parts.map((part, index) =>
-          part.bold ? (
-            <strong key={index}>{part.text}</strong>
-          ) : (
-            <span key={index}>{part.text}</span>
-          ),
-        )}
-      </p>
-      {parsed.firstBoldText ? (
+      {hasNoResumeText ? (
+        <p
+          className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground"
+          dir="auto"
+        >
+          {capture.raw_text}
+        </p>
+      ) : (
+        <p
+          className="whitespace-pre-wrap break-words text-sm leading-relaxed"
+          dir="auto"
+        >
+          {parsed.parts.map((part, index) =>
+            part.bold ? (
+              <strong key={index}>{part.text}</strong>
+            ) : (
+              <span key={index}>{part.text}</span>
+            ),
+          )}
+        </p>
+      )}
+      {!hasNoResumeText && parsed.firstBoldText ? (
         <div className="flex flex-col gap-1.5">
           <label htmlFor="suggested-name" className="text-sm font-medium">
             Suggested name
@@ -398,11 +418,23 @@ function WhatsAppTextSource({
           className="rounded-xl border border-border p-3"
         >
           {picturePreviewUrls[attachment.path] ? (
-            <img
-              src={picturePreviewUrls[attachment.path]}
-              alt={`Private picture from WhatsApp: ${attachment.title}`}
-              className="mb-3 h-24 w-24 rounded-lg object-cover"
-            />
+            <button
+              type="button"
+              aria-label="View original resume picture"
+              className="mb-3 block w-full cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={(event) => {
+                pictureOpenerRef.current = event.currentTarget;
+                setPictureViewer({
+                  url: picturePreviewUrls[attachment.path]!,
+                });
+              }}
+            >
+              <img
+                src={picturePreviewUrls[attachment.path]}
+                alt={`Private picture from WhatsApp: ${attachment.title}`}
+                className="block h-auto max-h-[70vh] w-full rounded-lg object-contain"
+              />
+            </button>
           ) : picturePreviewErrors[attachment.path] ? (
             <p role="alert" className="mb-3 text-sm text-destructive">
               Couldn&apos;t show this picture, try again.
@@ -480,6 +512,19 @@ function WhatsAppTextSource({
           )}
         </div>
       ))}
+      {pictureViewer ? (
+        <PhotoLightbox
+          open
+          onOpenChange={(open) => {
+            if (!open) setPictureViewer(null);
+          }}
+          url={pictureViewer.url}
+          alt="Private picture from WhatsApp"
+          caption="Original resume picture"
+          title="Original resume picture"
+          openerRef={pictureOpenerRef}
+        />
+      ) : null}
     </div>
   );
 }
