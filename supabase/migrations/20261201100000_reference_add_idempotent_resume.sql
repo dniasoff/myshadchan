@@ -8,6 +8,7 @@ CREATE OR REPLACE FUNCTION public.add_resume_reference_to_shidduch(p_shidduchim_
 AS $function$
 declare
   v_account_id bigint := public.current_context_id();
+  v_parent_id bigint;
   v_reference_id bigint;
   v_link_id bigint;
   v_name_norm text;
@@ -22,7 +23,11 @@ begin
   if public.current_member_role() = 'single' then
     raise exception 'a single cannot create references' using errcode = 'insufficient_privilege';
   end if;
-  if not exists (select 1 from public.shidduchim s where s.id = p_shidduchim_id and s.account_id = v_account_id) then
+  select s.id into v_parent_id
+  from public.shidduchim s
+  where s.id = p_shidduchim_id and s.account_id = v_account_id
+  for update;
+  if v_parent_id is null then
     raise exception 'shidduch % not found in current account', p_shidduchim_id;
   end if;
   perform public.account_storage_lock(v_account_id);
