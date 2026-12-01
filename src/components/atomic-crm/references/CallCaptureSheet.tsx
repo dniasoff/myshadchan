@@ -226,7 +226,7 @@ export const CallCaptureSheet = ({
               value={note}
               onChange={(event) => setNote(event.target.value)}
               rows={5}
-              className="mt-2 text-base"
+              className="mt-2 field-sizing-fixed h-48 min-h-48 max-h-48 resize-none overflow-y-auto text-base md:h-56 md:min-h-56 md:max-h-56"
               placeholder={translate("crm.references.call.placeholder", {
                 _: returnFromCall
                   ? "answered call back"
