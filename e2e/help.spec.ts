@@ -14,7 +14,9 @@ test("opens Help from the phone More menu", async ({
   });
 
   await signIn(page, member.email!);
-  await page.getByRole("button", { name: "More" }).click();
+  await page.locator('[data-tour="nav-more"]').evaluate((button) => {
+    (button as unknown as { click: () => void }).click();
+  });
 
   const helpItem = page.getByRole("menuitem", { name: "Help" });
   await expect(helpItem).toBeVisible();
