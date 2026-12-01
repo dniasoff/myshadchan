@@ -45,6 +45,7 @@ const inboxItem = findNavItem(PRIMARY_NAV, "/inbox_items");
 const tasksItem = findNavItem(PRIMARY_NAV, "/tasks");
 const remindersItem = findNavItem(PRIMARY_NAV, "/reminders");
 const settingsItem = findNavItem(PRIMARY_NAV, "/settings");
+const helpItem = findNavItem(PRIMARY_NAV, "/help");
 
 /**
  * Whether `pathname` is inside a nav item's section. `"/"` has to match
@@ -97,7 +98,8 @@ const HouseholdMobileNavigation = () => {
     matchPath(inboxItem.to, location.pathname) ||
     matchPath(tasksItem.to, location.pathname) ||
     matchPath(remindersItem.to, location.pathname) ||
-    matchPath(settingsItem.to, location.pathname)
+    matchPath(settingsItem.to, location.pathname) ||
+    matchPath(helpItem.to, location.pathname)
   ) {
     currentPath = "more";
   } else {
@@ -142,7 +144,13 @@ const HouseholdMobileNavigation = () => {
       />
       <MoreButton
         isActive={currentPath === "more"}
-        quickLinks={[inboxItem, tasksItem, remindersItem, settingsItem]}
+        quickLinks={[
+          inboxItem,
+          tasksItem,
+          remindersItem,
+          settingsItem,
+          helpItem,
+        ]}
       />
     </nav>
   );
@@ -300,7 +308,7 @@ const CreateButton = () => {
 
 /**
  * Story 8.1 (AC-1): `quickLinks` is the household bar's Inbox/Tasks/
- * Reminders/Settings row — parametrized rather than hardcoded so the
+ * Reminders/Settings/Help row — parametrized rather than hardcoded so the
  * shadchanus bar can reuse this exact dropdown for its generic contents
  * (context switcher + theme) with an empty quick-link list, instead of a
  * second hand-rolled "More" menu that could drift from this one.
