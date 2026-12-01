@@ -19,7 +19,7 @@ import { SHADCHANUS_NAV } from "./navItems";
 
 /**
  * Story 4.4: pins AC-5 (mobile "More" overflow holds Inbox, Tasks,
- * Reminders and Settings, and highlights "More" as active for both) and
+ * Reminders, Settings and Help, and highlights "More" as active for both) and
  * AC-6 (the context switcher's mobile entry point lives here, gated the
  * same way `ContextSwitcher` gates the desktop pill — nothing for a
  * 1-context login, every context listed for 2+).
@@ -71,7 +71,7 @@ const renderMobileNavigation = async (
 };
 
 describe("MobileNavigation — More menu contents (AC-5)", () => {
-  it("lists Inbox, Tasks, Reminders and Settings, in that order", async () => {
+  it("lists Inbox, To-dos, Reminders, Settings and Help, in that order", async () => {
     // Arrange / Act
     const screen = await renderMobileNavigation([household]);
     await screen.getByRole("button", { name: "More" }).click();
@@ -87,9 +87,17 @@ describe("MobileNavigation — More menu contents (AC-5)", () => {
       document.querySelectorAll('[role="menuitem"]'),
     ).map((item) => item.textContent?.trim());
     const orderedLabels = labels.filter((label): label is string =>
-      ["Inbox", "To-dos", "Reminders", "Settings"].includes(label ?? ""),
+      ["Inbox", "To-dos", "Reminders", "Settings", "Help"].includes(
+        label ?? "",
+      ),
     );
-    expect(orderedLabels).toEqual(["Inbox", "To-dos", "Reminders", "Settings"]);
+    expect(orderedLabels).toEqual([
+      "Inbox",
+      "To-dos",
+      "Reminders",
+      "Settings",
+      "Help",
+    ]);
   });
 
   it("never renders a References item — RULING 7", async () => {

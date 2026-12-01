@@ -16,7 +16,7 @@ import {
 } from "./navItems";
 
 describe("PRIMARY_NAV", () => {
-  it("contains exactly the 7 foundation nav items in order", () => {
+  it("contains exactly the 8 foundation nav items in order", () => {
     expect(PRIMARY_NAV.map((item) => item.to)).toEqual([
       "/",
       "/inbox_items",
@@ -25,6 +25,7 @@ describe("PRIMARY_NAV", () => {
       "/tasks",
       "/reminders",
       "/settings",
+      "/help",
     ]);
   });
 
@@ -70,6 +71,7 @@ describe("SHADCHANUS_NAV (Story 8.1, AC-1)", () => {
       "/singles",
       "/shadchanim",
       "/settings",
+      "/help",
     ]);
   });
 
