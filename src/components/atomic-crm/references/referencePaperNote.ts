@@ -44,10 +44,17 @@ function pageNumber(file: EntityFileSummary): number | null {
   return match ? Number(match[1]) : null;
 }
 
-export function selectReferencePaperNoteFiles(
+function batchTimestamp(file: EntityFileSummary): number | null {
+  const withoutExtension = file.file_name.replace(/\.[^.]+$/u, "");
+  const withoutPage = withoutExtension.replace(/-page-\d+$/iu, "");
+  const match = withoutPage.match(/-(\d+)$/u);
+  return match ? Number(match[1]) : null;
+}
+
+function orderReferencePaperNoteFiles(
   files: readonly EntityFileSummary[],
 ): EntityFileSummary[] {
-  return files.filter(isReferencePaperNoteFile).sort((left, right) => {
+  return [...files].sort((left, right) => {
     const leftPage = pageNumber(left);
     const rightPage = pageNumber(right);
     if (leftPage !== null && rightPage !== null)
@@ -59,18 +66,37 @@ export function selectReferencePaperNoteFiles(
   });
 }
 
+export function selectReferencePaperNoteFiles(
+  files: readonly EntityFileSummary[],
+): EntityFileSummary[] {
+  const selected = files.filter(isReferencePaperNoteFile);
+  const batches = selected
+    .map((file) => batchTimestamp(file))
+    .filter((timestamp): timestamp is number => timestamp !== null);
+  if (batches.length > 0) {
+    const latestBatch = Math.max(...batches);
+    const latestFiles = selected.filter(
+      (file) => batchTimestamp(file) === latestBatch,
+    );
+    if (latestFiles.length > 0)
+      return orderReferencePaperNoteFiles(latestFiles);
+  }
+  return orderReferencePaperNoteFiles(selected);
+}
+
 export function makeReferencePaperNoteFile(
   file: File,
   referenceId: string | number,
   kind: "upload" | "handwriting" = "upload",
   page?: number,
+  timestamp = Date.now(),
 ): File {
   const extension =
     file.name.match(/\.(jpe?g|png)$/iu)?.[0].toLowerCase() ??
     (file.type === "image/png" ? ".png" : ".jpg");
   return new File(
     [file],
-    `${REFERENCE_PAPER_NOTE_FILE_PREFIX}${kind}-${referenceId}-${Date.now()}${
+    `${REFERENCE_PAPER_NOTE_FILE_PREFIX}${kind}-${referenceId}-${timestamp}${
       page === undefined ? "" : `-page-${page}`
     }${extension}`,
     { type: file.type },

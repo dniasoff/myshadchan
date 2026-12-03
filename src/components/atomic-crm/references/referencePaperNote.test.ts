@@ -71,4 +71,32 @@ describe("reference paper note file selection", () => {
       pageTwo,
     ]);
   });
+
+  it("treats the newest replacement batch as authoritative if old pages remain", () => {
+    const oldPageOne = file({
+      id: 21,
+      file_name: "reference-paper-note-handwriting-42-8-page-1.png",
+    });
+    const oldPageTwo = file({
+      id: 22,
+      file_name: "reference-paper-note-handwriting-42-8-page-2.png",
+    });
+    const newPageOne = file({
+      id: 31,
+      file_name: "reference-paper-note-handwriting-42-9-page-1.png",
+    });
+    const newPageTwo = file({
+      id: 32,
+      file_name: "reference-paper-note-handwriting-42-9-page-2.png",
+    });
+
+    expect(
+      selectReferencePaperNoteFiles([
+        oldPageOne,
+        oldPageTwo,
+        newPageOne,
+        newPageTwo,
+      ]),
+    ).toEqual([newPageOne, newPageTwo]);
+  });
 });

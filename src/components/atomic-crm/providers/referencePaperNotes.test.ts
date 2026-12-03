@@ -33,7 +33,7 @@ describe("reference paper note validation", () => {
     ).toBeTruthy();
   });
 
-  it("rolls back the replacement when removing the previous picture fails", async () => {
+  it("keeps the replacement when removing the previous picture fails", async () => {
     const uploaded = {
       id: 901,
       storage_path: "account/reference/new.jpg",
@@ -46,8 +46,8 @@ describe("reference paper note validation", () => {
 
     await expect(
       replaceReferencePaperFile(upload, removePrevious, rollbackUpload),
-    ).rejects.toThrow("delete failed");
-    expect(rollbackUpload).toHaveBeenCalledWith(uploaded);
+    ).resolves.toBe(uploaded);
+    expect(rollbackUpload).not.toHaveBeenCalled();
   });
 
   it("rolls back every uploaded page when a later page fails", async () => {
@@ -65,5 +65,36 @@ describe("reference paper note validation", () => {
       replaceReferencePaperFiles([upload, upload], [], rollbackUpload),
     ).rejects.toThrow("page 2 failed");
     expect(rollbackUpload).toHaveBeenCalledExactlyOnceWith(first);
+  });
+
+  it("keeps every replacement when a later old-page delete fails", async () => {
+    const first = {
+      id: 901,
+      storage_path: "account/reference/new-page-1.png",
+    } as never;
+    const second = {
+      id: 902,
+      storage_path: "account/reference/new-page-2.png",
+    } as never;
+    const upload = vi
+      .fn()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    const removePrevious = [
+      vi.fn().mockResolvedValue(undefined),
+      vi.fn().mockRejectedValue(new Error("old page 2 delete failed")),
+    ];
+    const rollbackUpload = vi.fn().mockResolvedValue(undefined);
+
+    await expect(
+      replaceReferencePaperFiles(
+        [upload, upload],
+        removePrevious,
+        rollbackUpload,
+      ),
+    ).resolves.toEqual([first, second]);
+    expect(removePrevious[0]).toHaveBeenCalledOnce();
+    expect(removePrevious[1]).toHaveBeenCalledOnce();
+    expect(rollbackUpload).not.toHaveBeenCalled();
   });
 });

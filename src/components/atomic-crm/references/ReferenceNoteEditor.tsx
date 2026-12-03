@@ -154,7 +154,7 @@ export function ReferenceNoteEditor({
   const translate = useTranslate();
   const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([]);
   const activePointerRef = useRef<ActivePointer | null>(null);
-  const backgroundImageRef = useRef<HTMLImageElement | null>(null);
+  const backgroundImagesRef = useRef<Array<HTMLImageElement | null>>([]);
   const pagesRef = useRef<PenPage[]>([emptyPage()]);
   const noteDirty = useRef(false);
   const [note, setNote] = useState(link.what_they_said ?? "");
@@ -164,9 +164,11 @@ export function ReferenceNoteEditor({
   const [colour, setColour] = useState<PenColour>(PEN_COLOURS[0].value);
   const [thickness, setThickness] = useState<PenThickness>("thin");
   const [isSaving, setIsSaving] = useState(false);
+  const [isHydratingPages, setIsHydratingPages] = useState(false);
+  const [pageHydrationError, setPageHydrationError] = useState(false);
   const [status, setStatus] = useState("");
   const [pendingLargeFile, setPendingLargeFile] = useState<File | null>(null);
-  const { paperFile, paperUrl, paperFiles, paperUrls, refetchPaperFiles } =
+  const { paperFile, paperFiles, paperUrls, refetchPaperFiles } =
     useReferencePaperNote(link, open);
 
   const setPages = useCallback((update: (current: PenPage[]) => PenPage[]) => {
@@ -182,7 +184,7 @@ export function ReferenceNoteEditor({
         drawCanvas(
           canvas,
           pagesRef.current[index]?.strokes ?? [],
-          index === 0 ? backgroundImageRef.current : null,
+          backgroundImagesRef.current[index] ?? null,
         );
     });
   }, []);
@@ -199,7 +201,7 @@ export function ReferenceNoteEditor({
         drawCanvas(
           canvas,
           pagesRef.current[index]?.strokes ?? [],
-          index === 0 ? backgroundImageRef.current : null,
+          backgroundImagesRef.current[index] ?? null,
         );
       });
     };
@@ -216,43 +218,83 @@ export function ReferenceNoteEditor({
   }, [mode, open, pages]);
 
   useEffect(() => {
-    if (
-      !open ||
-      mode !== "pen" ||
-      !paperUrl ||
-      !paperFile ||
-      !isReferenceHandwritingFile(paperFile)
-    ) {
-      backgroundImageRef.current = null;
+    if (!open || mode !== "pen") return;
+    const savedPages = paperFiles.filter(isReferenceHandwritingFile);
+    if (savedPages.length === 0) {
+      backgroundImagesRef.current = [];
+      setIsHydratingPages(false);
+      setPageHydrationError(false);
       setPages((current) => {
-        if (!current[0]?.hasBackground) return current;
-        return current.map((page, index) =>
-          index === 0 ? { ...page, hasBackground: false } : page,
-        );
+        if (!current.some((page) => page.hasBackground)) return current;
+        return current.map((page) => ({ ...page, hasBackground: false }));
       });
       redraw();
       return;
     }
-    const image = new Image();
-    image.onload = () => {
-      backgroundImageRef.current = image;
-      setPages((current) => {
-        if (current[0]?.hasBackground) return current;
-        return current.map((page, index) =>
-          index === 0 ? { ...page, hasBackground: true } : page,
-        );
+    const savedPageUrls = savedPages.map((file) => paperUrls[String(file.id)]);
+    if (savedPageUrls.some((url) => !url)) {
+      setIsHydratingPages(true);
+      setPageHydrationError(false);
+      return;
+    }
+
+    let active = true;
+    setIsHydratingPages(true);
+    setPageHydrationError(false);
+    void Promise.all(
+      savedPageUrls.map(
+        (url) =>
+          new Promise<HTMLImageElement>((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () =>
+              reject(new Error("Could not load saved page"));
+            image.src = url as string;
+          }),
+      ),
+    )
+      .then((images) => {
+        if (!active) return;
+        backgroundImagesRef.current = images;
+        setPages((current) => {
+          const pageCount = Math.max(current.length, images.length);
+          return Array.from({ length: pageCount }, (_, index) => {
+            const page = current[index] ?? emptyPage();
+            return index < images.length
+              ? { ...page, hasBackground: true }
+              : page;
+          });
+        });
+        setIsHydratingPages(false);
+        redraw();
+      })
+      .catch(() => {
+        if (!active) return;
+        backgroundImagesRef.current = [];
+        setIsHydratingPages(false);
+        setPageHydrationError(true);
+        setStatus("Could not load saved pages. Close and try again.");
       });
-      redraw();
-    };
-    image.src = paperUrl;
     return () => {
-      image.onload = null;
+      active = false;
     };
-  }, [mode, open, paperFile, paperUrl, redraw, setPages]);
+  }, [mode, open, paperFiles, paperUrls, redraw, setPages]);
 
   useEffect(() => {
     if (open && !noteDirty.current) setNote(link.what_they_said ?? "");
   }, [link.what_they_said, open]);
+
+  useEffect(() => {
+    if (open) return;
+    activePointerRef.current = null;
+    backgroundImagesRef.current = [];
+    pagesRef.current = [emptyPage()];
+    setPagesState([emptyPage()]);
+    setActivePage(0);
+    setMode("type");
+    setIsHydratingPages(false);
+    setPageHydrationError(false);
+  }, [open]);
 
   const finishSave = () => {
     refresh();
@@ -542,7 +584,7 @@ export function ReferenceNoteEditor({
       ),
     );
   const clear = () => {
-    if (activePage === 0) backgroundImageRef.current = null;
+    backgroundImagesRef.current[activePage] = null;
     setPages((current) =>
       current.map((page, index) => (index === activePage ? emptyPage() : page)),
     );
@@ -553,6 +595,7 @@ export function ReferenceNoteEditor({
       () => Promise<Awaited<ReturnType<CrmDataProvider["uploadEntityFile"]>>>
     > = [];
     const pageNumbers: number[] = [];
+    const batchTimestamp = Date.now();
     for (let index = 0; index < currentPages.length; index += 1) {
       const page = currentPages[index];
       if (!hasPenInk(page.strokes) && !page.hasBackground) continue;
@@ -572,6 +615,7 @@ export function ReferenceNoteEditor({
         link.reference_id,
         "handwriting",
         index + 1,
+        batchTimestamp,
       );
       pageNumbers.push(index + 1);
       uploads.push(() =>
@@ -723,7 +767,7 @@ export function ReferenceNoteEditor({
                 className="flex flex-wrap gap-2"
                 aria-label="Page navigation"
               >
-                <span className="flex min-h-10 items-center text-sm font-medium">
+                <span className="flex min-h-11 items-center text-sm font-medium">
                   Page {activePage + 1} of {pages.length}
                 </span>
                 {pages.map((_, index) => (
@@ -733,7 +777,7 @@ export function ReferenceNoteEditor({
                     variant={activePage === index ? "default" : "outline"}
                     aria-label={`Page ${index + 1}`}
                     aria-pressed={activePage === index}
-                    className="min-h-10"
+                    className="min-h-11"
                     onClick={() => {
                       setActivePage(index);
                       canvasRefs.current[index]?.scrollIntoView({
@@ -748,7 +792,7 @@ export function ReferenceNoteEditor({
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-10"
+                  className="min-h-11"
                   disabled={pages.length >= MAX_PEN_PAGES}
                   onClick={() => ensurePage(pages.length)}
                 >
@@ -832,7 +876,7 @@ export function ReferenceNoteEditor({
                 <Button
                   type="button"
                   className="min-h-11 sm:col-span-2"
-                  disabled={isSaving}
+                  disabled={isSaving || isHydratingPages || pageHydrationError}
                   onClick={() => void savePenPictures()}
                 >
                   <PenLine aria-hidden="true" /> Save picture(s)

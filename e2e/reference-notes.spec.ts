@@ -284,8 +284,34 @@ test("every reference call opens one picture-only Notes box", async ({
   };
   await secondCanvas.dispatchEvent("pointerdown", secondPenEvent);
   await secondCanvas.dispatchEvent("pointerup", secondPenEvent);
+  await page.getByRole("button", { name: "Add page" }).click();
+  await expect(page.getByRole("button", { name: "Page 3" })).toBeVisible();
+  const thirdCanvas = page.getByLabel("Handwriting canvas Page 3");
+  const thirdCanvasBox = await thirdCanvas.boundingBox();
+  if (!thirdCanvasBox) throw new Error("Page 3 handwriting canvas not found");
+  await thirdCanvas.dispatchEvent("pointerdown", {
+    ...secondPenEvent,
+    pointerId: 33,
+    clientX: thirdCanvasBox.x + 48,
+    clientY: thirdCanvasBox.y + 36,
+  });
+  await thirdCanvas.dispatchEvent("pointerup", {
+    ...secondPenEvent,
+    pointerId: 33,
+    clientX: thirdCanvasBox.x + 48,
+    clientY: thirdCanvasBox.y + 36,
+  });
   await page.getByRole("button", { name: "Save picture(s)" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved pages 1, 2.");
+  await expect(page.getByRole("status")).toContainText("Saved pages 1, 2, 3.");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page
+    .getByRole("button", { name: /Open note for Mrs Devora Gold/ })
+    .click();
+  await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByRole("button", { name: "Page 3" })).toBeVisible();
+  await page.getByRole("button", { name: "Save picture(s)" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved pages 1, 2, 3.");
 
   await page.getByRole("tab", { name: "Upload paper notes" }).click();
   await expect(page.getByRole("button", { name: "Files" })).toBeVisible();

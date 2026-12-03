@@ -31,34 +31,32 @@ export function validateReferencePaperImage(file: File): string | null {
 }
 
 /**
- * Upload the replacement before removing the old paper note, but clean up the
- * replacement if the old row/object cannot be removed.
+ * Upload the replacement before removing the old paper note. Cleanup is best
+ * effort: once the replacement exists, it is the authoritative copy and must
+ * not be rolled back because an old row/object could not be removed.
  */
 export async function replaceReferencePaperFile(
   upload: () => Promise<EntityFile>,
   removePrevious: () => Promise<void>,
-  rollbackUpload: (uploaded: EntityFile) => Promise<void>,
+  _rollbackUpload: (uploaded: EntityFile) => Promise<void>,
 ): Promise<EntityFile> {
   const uploaded = await upload();
   try {
     await removePrevious();
-  } catch (error) {
-    try {
-      await rollbackUpload(uploaded);
-    } catch (rollbackError) {
-      console.error(
-        "Reference paper replacement rollback failed",
-        rollbackError,
-      );
-    }
-    throw error;
+  } catch (cleanupError) {
+    console.error(
+      "Reference paper replacement cleanup failed; keeping replacement",
+      cleanupError,
+    );
   }
   return uploaded;
 }
 
 /**
- * Upload a set of replacement pages before removing any previous pages. Any
- * failure removes every new row/object that was created by this operation.
+ * Upload a set of replacement pages before removing any previous pages. An
+ * upload-phase failure removes every new row/object created by this operation.
+ * Once all replacements exist, old-page cleanup is best effort so a later
+ * delete failure cannot erase an already-uploaded replacement page.
  */
 export async function replaceReferencePaperFiles(
   uploads: readonly (() => Promise<EntityFile>)[],
@@ -68,8 +66,6 @@ export async function replaceReferencePaperFiles(
   const uploaded: EntityFile[] = [];
   try {
     for (const upload of uploads) uploaded.push(await upload());
-    for (const remove of removePrevious) await remove();
-    return uploaded;
   } catch (error) {
     for (const file of uploaded) {
       try {
@@ -80,4 +76,16 @@ export async function replaceReferencePaperFiles(
     }
     throw error;
   }
+
+  for (const remove of removePrevious) {
+    try {
+      await remove();
+    } catch (cleanupError) {
+      console.error(
+        "Reference paper pages cleanup failed; keeping replacements",
+        cleanupError,
+      );
+    }
+  }
+  return uploaded;
 }
