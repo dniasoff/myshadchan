@@ -647,23 +647,11 @@ export function ReferenceNoteEditor({
       setStatus(
         `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
       );
-      try {
-        await refetchPaperFiles();
-      } catch (refreshError) {
-        // The replacement is already authoritative. Keep the success status
-        // visible so a transient list refresh does not invite a duplicate
-        // upload of the same pages.
-        console.error(
-          "Reference paper pages saved but list refresh failed",
-          refreshError,
-        );
-      }
-      // The paper-file query above already updates this editor. A global
-      // refresh remounts the editor during edit flows and clears its local
-      // status, even though the replacement upload succeeded.
-      finishSave(false);
-      setStatus(
-        `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
+      notify(
+        translate("crm.entity360.resume.readable.noteSaved", {
+          _: "Saved to the call log.",
+        }),
+        { type: "success" },
       );
     } catch (error) {
       notify(
