@@ -297,8 +297,8 @@ export function ReferenceNoteEditor({
     setPageHydrationError(false);
   }, [open]);
 
-  const finishSave = () => {
-    refresh();
+  const finishSave = (refreshPage = true) => {
+    if (refreshPage) refresh();
     setStatus("Saved to the call log.");
     notify(
       translate("crm.entity360.resume.readable.noteSaved", {
@@ -658,7 +658,10 @@ export function ReferenceNoteEditor({
           refreshError,
         );
       }
-      finishSave();
+      // The paper-file query above already updates this editor. A global
+      // refresh remounts the editor during edit flows and clears its local
+      // status, even though the replacement upload succeeded.
+      finishSave(false);
       setStatus(
         `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
       );
