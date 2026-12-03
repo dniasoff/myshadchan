@@ -238,49 +238,48 @@ test("every reference call opens one picture-only Notes box", async ({
     page.getByText(/Nothing is read or converted to text/),
   ).toHaveCount(0);
 
-  await page.evaluate(() => {
-    const canvas = document.querySelector(
-      '[aria-label="Handwriting canvas"]',
-    ) as HTMLCanvasElement;
-    const rect = canvas.getBoundingClientRect();
-    const dispatch = (type: string, clientY: number) =>
-      canvas.dispatchEvent(
-        new PointerEvent(type, {
-          bubbles: true,
-          pointerId: 31,
-          pointerType: "pen",
-          isPrimary: true,
-          clientX: rect.left + 24,
-          clientY,
-          pressure: 0.7,
-        }),
-      );
-    dispatch("pointerdown", rect.top + 24);
-    dispatch("pointermove", rect.bottom - 8);
-    dispatch("pointermove", rect.bottom + 24);
-    dispatch("pointerup", rect.bottom + 24);
+  const firstCanvas = page.getByLabel("Handwriting canvas");
+  const firstCanvasBox = await firstCanvas.boundingBox();
+  if (!firstCanvasBox) throw new Error("Handwriting canvas not found");
+  const firstPenEvent = {
+    bubbles: true,
+    pointerId: 31,
+    pointerType: "pen",
+    isPrimary: true,
+    clientX: firstCanvasBox.x + 24,
+    pressure: 0.7,
+  };
+  await firstCanvas.dispatchEvent("pointerdown", {
+    ...firstPenEvent,
+    clientY: firstCanvasBox.y + 24,
+  });
+  await firstCanvas.dispatchEvent("pointermove", {
+    ...firstPenEvent,
+    clientY: firstCanvasBox.y + firstCanvasBox.height - 8,
+  });
+  await firstCanvas.dispatchEvent("pointermove", {
+    ...firstPenEvent,
+    clientY: firstCanvasBox.y + firstCanvasBox.height + 24,
+  });
+  await firstCanvas.dispatchEvent("pointerup", {
+    ...firstPenEvent,
+    clientY: firstCanvasBox.y + firstCanvasBox.height + 24,
   });
   await expect(page.getByRole("button", { name: "Page 2" })).toBeVisible();
-  await page.evaluate(() => {
-    const canvas = document.querySelector(
-      '[aria-label="Handwriting canvas Page 2"]',
-    ) as HTMLCanvasElement;
-    const rect = canvas.getBoundingClientRect();
-    const dispatch = (type: string) =>
-      canvas.dispatchEvent(
-        new PointerEvent(type, {
-          bubbles: true,
-          pointerId: 32,
-          pointerType: "pen",
-          isPrimary: true,
-          clientX: rect.left + 48,
-          clientY: rect.top + 36,
-          pressure: 0.6,
-        }),
-      );
-    dispatch("pointerdown");
-    dispatch("pointerup");
-  });
+  const secondCanvas = page.getByLabel("Handwriting canvas Page 2");
+  const secondCanvasBox = await secondCanvas.boundingBox();
+  if (!secondCanvasBox) throw new Error("Page 2 handwriting canvas not found");
+  const secondPenEvent = {
+    bubbles: true,
+    pointerId: 32,
+    pointerType: "pen",
+    isPrimary: true,
+    clientX: secondCanvasBox.x + 48,
+    clientY: secondCanvasBox.y + 36,
+    pressure: 0.6,
+  };
+  await secondCanvas.dispatchEvent("pointerdown", secondPenEvent);
+  await secondCanvas.dispatchEvent("pointerup", secondPenEvent);
   await page.getByRole("button", { name: "Save picture(s)" }).click();
   await expect(page.getByRole("status")).toContainText("Saved page 1, 2.");
 
