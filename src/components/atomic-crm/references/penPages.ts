@@ -7,6 +7,21 @@ export type Stroke = {
   points: Point[];
 };
 
+/** Return the page count needed for a requested page, or null at the cap. */
+export function ensurePenPageCount(
+  currentPageCount: number,
+  requestedPageIndex: number,
+  maxPages: number,
+): number | null {
+  if (
+    currentPageCount < 1 ||
+    requestedPageIndex < 0 ||
+    requestedPageIndex >= maxPages
+  )
+    return null;
+  return Math.max(currentPageCount, requestedPageIndex + 1);
+}
+
 /** Split a continuous stroke into page-local point lists without dropping the edge. */
 export function splitStrokeAcrossPages(
   points: readonly Point[],

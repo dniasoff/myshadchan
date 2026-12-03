@@ -24,6 +24,7 @@ import {
 } from "../providers/referencePaperNotes";
 import type { ReferenceLinkSummary } from "../types";
 import {
+  ensurePenPageCount,
   hasPenInk,
   splitStrokeAcrossPages,
   type PenColour,
@@ -447,15 +448,19 @@ export function ReferenceNoteEditor({
   };
 
   const ensurePage = (pageIndex: number) => {
-    if (pageIndex < pagesRef.current.length) return true;
-    if (pageIndex >= MAX_PEN_PAGES) {
+    const requestedPageCount = ensurePenPageCount(
+      pagesRef.current.length,
+      pageIndex,
+      MAX_PEN_PAGES,
+    );
+    if (requestedPageCount === null) {
       setStatus("You have reached the 20-page limit.");
       return false;
     }
+    if (requestedPageCount <= pagesRef.current.length) return true;
     setPages((current) => {
       const next = [...current];
-      while (next.length <= pageIndex && next.length < MAX_PEN_PAGES)
-        next.push(emptyPage());
+      while (next.length < requestedPageCount) next.push(emptyPage());
       return next;
     });
     setStatus(`Page ${pageIndex + 1} is ready below · keep writing`);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ensurePenPageCount,
   hasPenInk,
   splitStrokeAcrossPages,
   type Point,
@@ -37,5 +38,17 @@ describe("pen pages", () => {
   it("recognizes blank pages without saving them", () => {
     expect(hasPenInk([stroke([])])).toBe(false);
     expect(hasPenInk([stroke([{ x: 1, y: 1, pressure: 0.5 }])])).toBe(true);
+  });
+
+  it("grows through page 3 and up to the 20-page cap", () => {
+    let pageCount = 1;
+    for (let pageIndex = 1; pageIndex < 20; pageIndex += 1) {
+      pageCount = ensurePenPageCount(pageCount, pageIndex, 20) ?? pageCount;
+      expect(pageCount).toBe(pageIndex + 1);
+    }
+
+    expect(pageCount).toBe(20);
+    expect(ensurePenPageCount(pageCount, 19, 20)).toBe(20);
+    expect(ensurePenPageCount(pageCount, 20, 20)).toBeNull();
   });
 });
