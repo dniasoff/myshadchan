@@ -43,9 +43,13 @@ export function selectReferencePaperNoteFile(
   return selectReferencePaperNoteFiles(files)[0] ?? null;
 }
 
-function pageNumber(file: EntityFileSummary): number | null {
+export function referencePaperNotePageNumber(
+  file: EntityFileSummary,
+): number | null {
   const match = file.file_name.match(/-page-(\d+)(?:\.[^.]+)?$/iu);
-  return match ? Number(match[1]) : null;
+  if (!match) return null;
+  const page = Number(match[1]);
+  return page > 0 ? page : null;
 }
 
 function batchTimestamp(file: EntityFileSummary): number | null {
@@ -59,8 +63,8 @@ function orderReferencePaperNoteFiles(
   files: readonly EntityFileSummary[],
 ): EntityFileSummary[] {
   return [...files].sort((left, right) => {
-    const leftPage = pageNumber(left);
-    const rightPage = pageNumber(right);
+    const leftPage = referencePaperNotePageNumber(left);
+    const rightPage = referencePaperNotePageNumber(right);
     if (leftPage !== null && rightPage !== null)
       return leftPage - rightPage || Number(left.id) - Number(right.id);
     if (leftPage !== null) return -1;
@@ -86,6 +90,20 @@ export function selectReferencePaperNoteFiles(
       return orderReferencePaperNoteFiles(latestFiles);
   }
   return orderReferencePaperNoteFiles(selected);
+}
+
+/** Return selected pages in their named slots, retaining blank page gaps. */
+export function selectReferencePaperNotePageSlots(
+  files: readonly EntityFileSummary[],
+): Array<EntityFileSummary | null> {
+  const selected = selectReferencePaperNoteFiles(files);
+  const slots: Array<EntityFileSummary | null> = [];
+  selected.forEach((file, index) => {
+    const page = referencePaperNotePageNumber(file) ?? index + 1;
+    while (slots.length < page) slots.push(null);
+    slots[page - 1] = file;
+  });
+  return slots;
 }
 
 export function makeReferencePaperNoteFile(

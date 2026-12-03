@@ -24,6 +24,7 @@ import {
 } from "../providers/referencePaperNotes";
 import type { ReferenceLinkSummary } from "../types";
 import {
+  canEditPenPages,
   ensurePenPageCount,
   canReuseSavedPenPages,
   hasPenInk,
@@ -37,6 +38,8 @@ import {
 import {
   isReferenceHandwritingFile,
   makeReferencePaperNoteFile,
+  referencePaperNotePageNumber,
+  selectReferencePaperNotePageSlots,
   useReferencePaperNote,
 } from "./referencePaperNote";
 
@@ -228,8 +231,19 @@ export function ReferenceNoteEditor({
 
   useEffect(() => {
     if (!open || mode !== "pen") return;
-    const savedPages = paperFiles.filter(isReferenceHandwritingFile);
-    if (savedPages.length === 0) {
+    const savedPageSlots = selectReferencePaperNotePageSlots(paperFiles);
+    const savedPageEntries = savedPageSlots.flatMap((file, index) =>
+      file && isReferenceHandwritingFile(file)
+        ? [
+            {
+              file,
+              pageNumber: index + 1,
+              url: paperUrls[String(file.id)],
+            },
+          ]
+        : [],
+    );
+    if (savedPageEntries.length === 0) {
       backgroundImagesRef.current = [];
       setIsHydratingPages(false);
       setPageHydrationError(false);
@@ -240,7 +254,7 @@ export function ReferenceNoteEditor({
       redraw();
       return;
     }
-    const savedPageUrls = savedPages.map((file) => paperUrls[String(file.id)]);
+    const savedPageUrls = savedPageEntries.map((entry) => entry.url);
     if (savedPageUrls.some((url) => !url)) {
       setIsHydratingPages(true);
       setPageHydrationError(false);
@@ -251,8 +265,8 @@ export function ReferenceNoteEditor({
     setIsHydratingPages(true);
     setPageHydrationError(false);
     void Promise.all(
-      savedPageUrls.map(
-        (url) =>
+      savedPageEntries.map(
+        ({ url }) =>
           new Promise<HTMLImageElement>((resolve, reject) => {
             const image = new Image();
             image.crossOrigin = "anonymous";
@@ -265,12 +279,18 @@ export function ReferenceNoteEditor({
     )
       .then((images) => {
         if (!active) return;
-        backgroundImagesRef.current = images;
+        backgroundImagesRef.current = [];
+        savedPageEntries.forEach(({ pageNumber }, index) => {
+          backgroundImagesRef.current[pageNumber - 1] = images[index];
+        });
         setPages((current) => {
-          const pageCount = Math.max(current.length, images.length);
+          const pageCount = Math.max(
+            current.length,
+            ...savedPageEntries.map((entry) => entry.pageNumber),
+          );
           return Array.from({ length: pageCount }, (_, index) => {
             const page = current[index] ?? emptyPage();
-            return index < images.length
+            return backgroundImagesRef.current[index]
               ? { ...page, hasBackground: true }
               : page;
           });
@@ -457,6 +477,7 @@ export function ReferenceNoteEditor({
   };
 
   const ensurePage = (pageIndex: number) => {
+    if (!canEditPenPages(isSavingRef.current)) return false;
     const requestedPageCount = ensurePenPageCount(
       pagesRef.current.length,
       pageIndex,
@@ -488,6 +509,7 @@ export function ReferenceNoteEditor({
     colourToUse: PenColour,
     thicknessToUse: PenThickness,
   ) => {
+    if (!canEditPenPages(isSavingRef.current)) return;
     setPages((current) => {
       const next = [...current];
       segments.forEach((points, pageIndex) => {
@@ -522,7 +544,8 @@ export function ReferenceNoteEditor({
     if (
       !event.isPrimary ||
       activePointerRef.current ||
-      event.pointerType === "touch"
+      event.pointerType === "touch" ||
+      !canEditPenPages(isSavingRef.current)
     )
       return;
     event.preventDefault();
@@ -553,7 +576,12 @@ export function ReferenceNoteEditor({
     event: PointerEvent<HTMLCanvasElement>,
   ) => {
     const active = activePointerRef.current;
-    if (!active || active.pointerId !== event.pointerId) return;
+    if (
+      !active ||
+      active.pointerId !== event.pointerId ||
+      !canEditPenPages(isSavingRef.current)
+    )
+      return;
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
     const rawY = event.clientY - rect.top;
@@ -584,7 +612,8 @@ export function ReferenceNoteEditor({
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
   };
-  const undo = () =>
+  const undo = () => {
+    if (!canEditPenPages(isSavingRef.current)) return;
     setPages((current) =>
       current.map((page, index) =>
         index === activePage
@@ -592,7 +621,9 @@ export function ReferenceNoteEditor({
           : page,
       ),
     );
+  };
   const clear = () => {
+    if (!canEditPenPages(isSavingRef.current)) return;
     backgroundImagesRef.current[activePage] = null;
     setPages((current) =>
       current.map((page, index) => (index === activePage ? emptyPage() : page)),
@@ -601,11 +632,21 @@ export function ReferenceNoteEditor({
   const savePenPictures = async () => {
     if (isSavingRef.current) return;
     isSavingRef.current = true;
+    activePointerRef.current = null;
     setIsSaving(true);
-    const snapshotPages = pagesRef.current;
+    setStatus("Saving...");
+    const snapshotPages = pagesRef.current.map((page) => ({
+      ...page,
+      strokes: page.strokes.map((stroke) => ({
+        ...stroke,
+        points: [...stroke.points],
+      })),
+    }));
     try {
       if (canReuseSavedPenPages(snapshotPages, paperFiles.length)) {
-        const pageNumbers = paperFiles.map((_, index) => index + 1);
+        const pageNumbers = paperFiles.map(
+          (file, index) => referencePaperNotePageNumber(file) ?? index + 1,
+        );
         setStatus(
           `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
         );
@@ -626,15 +667,13 @@ export function ReferenceNoteEditor({
         const page = snapshotPages[index];
         if (!hasPenInk(page.strokes) && !page.hasBackground) continue;
         const canvas = canvasRefs.current[index];
-        if (!canvas) continue;
+        if (!canvas)
+          throw new Error(`Could not save page ${index + 1}. Try again.`);
         const blob = await new Promise<Blob | null>((resolve) =>
           canvas.toBlob(resolve, "image/png"),
         );
         if (!blob) {
-          notify("We could not save this picture. Try again.", {
-            type: "error",
-          });
-          return;
+          throw new Error("We could not save this picture. Try again.");
         }
         const file = makeReferencePaperNoteFile(
           new File([blob], `handwriting-${link.id}-${Date.now()}.png`, {
@@ -658,7 +697,10 @@ export function ReferenceNoteEditor({
           }),
         );
       }
-      if (uploads.length === 0) return;
+      if (uploads.length === 0) {
+        setStatus("There are no pen marks to save.");
+        return;
+      }
       const uploaded = await replaceReferencePaperFiles(
         uploads,
         removePrevious,
@@ -682,6 +724,11 @@ export function ReferenceNoteEditor({
         { type: "success" },
       );
     } catch (error) {
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "We could not save these pictures. Try again.",
+      );
       notify(
         error instanceof Error
           ? error.message
@@ -704,6 +751,7 @@ export function ReferenceNoteEditor({
     <Sheet
       open={open}
       onOpenChange={(nextOpen) => {
+        if (!nextOpen && isSavingRef.current) return;
         if (nextOpen && !noteDirty.current) setNote(link.what_they_said ?? "");
         onOpenChange(nextOpen);
       }}
@@ -745,6 +793,8 @@ export function ReferenceNoteEditor({
                 variant={mode === entryMode ? "default" : "outline"}
                 role="tab"
                 aria-selected={mode === entryMode}
+                aria-disabled={isSaving}
+                disabled={isSaving}
                 className="min-h-11 whitespace-normal text-center"
                 onClick={() => setMode(entryMode)}
               >
@@ -793,7 +843,7 @@ export function ReferenceNoteEditor({
             </>
           ) : null}
           {mode === "pen" ? (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3" aria-busy={isSaving}>
               <p className="text-sm text-muted-foreground">
                 S Pen draws on the page. Finger scrolls down. Palm is ignored
                 while the pen writes.
@@ -815,6 +865,8 @@ export function ReferenceNoteEditor({
                     variant={activePage === index ? "default" : "outline"}
                     aria-label={`Page ${index + 1}`}
                     aria-pressed={activePage === index}
+                    aria-disabled={isSaving}
+                    disabled={isSaving}
                     className="min-h-11"
                     onClick={() => {
                       setActivePage(index);
@@ -831,7 +883,8 @@ export function ReferenceNoteEditor({
                   type="button"
                   variant="outline"
                   className="min-h-11"
-                  disabled={pages.length >= MAX_PEN_PAGES}
+                  aria-disabled={isSaving || pages.length >= MAX_PEN_PAGES}
+                  disabled={isSaving || pages.length >= MAX_PEN_PAGES}
                   onClick={() => ensurePage(pages.length)}
                 >
                   Add page
@@ -853,11 +906,15 @@ export function ReferenceNoteEditor({
                       "h-[26rem] w-full touch-pan-y rounded-md border bg-white",
                       activePage === pageIndex && "ring-2 ring-primary/40",
                     )}
+                    aria-disabled={isSaving}
                     onPointerDown={(event) => beginStroke(pageIndex, event)}
                     onPointerMove={(event) => continueStroke(pageIndex, event)}
                     onPointerUp={endStroke}
                     onPointerCancel={endStroke}
-                    onPointerEnter={() => setActivePage(pageIndex)}
+                    onPointerEnter={() => {
+                      if (canEditPenPages(isSavingRef.current))
+                        setActivePage(pageIndex);
+                    }}
                   />
                 ))}
               </div>
@@ -868,6 +925,8 @@ export function ReferenceNoteEditor({
                     type="button"
                     variant={colour === option.value ? "default" : "outline"}
                     aria-pressed={colour === option.value}
+                    aria-disabled={isSaving}
+                    disabled={isSaving}
                     className="min-h-11"
                     onClick={() => setColour(option.value)}
                   >
@@ -882,6 +941,8 @@ export function ReferenceNoteEditor({
                     type="button"
                     variant={thickness === option ? "default" : "outline"}
                     aria-pressed={thickness === option}
+                    aria-disabled={isSaving}
+                    disabled={isSaving}
                     className="min-h-11"
                     onClick={() => setThickness(option)}
                   >
@@ -894,7 +955,10 @@ export function ReferenceNoteEditor({
                   type="button"
                   variant="outline"
                   className="min-h-11"
-                  disabled={pages[activePage]?.strokes.length === 0}
+                  aria-disabled={
+                    isSaving || pages[activePage]?.strokes.length === 0
+                  }
+                  disabled={isSaving || pages[activePage]?.strokes.length === 0}
                   onClick={undo}
                 >
                   <RotateCcw aria-hidden="true" /> Undo
@@ -903,9 +967,15 @@ export function ReferenceNoteEditor({
                   type="button"
                   variant="outline"
                   className="min-h-11"
+                  aria-disabled={
+                    isSaving ||
+                    (pages[activePage]?.strokes.length === 0 &&
+                      !pages[activePage]?.hasBackground)
+                  }
                   disabled={
-                    pages[activePage]?.strokes.length === 0 &&
-                    !pages[activePage]?.hasBackground
+                    isSaving ||
+                    (pages[activePage]?.strokes.length === 0 &&
+                      !pages[activePage]?.hasBackground)
                   }
                   onClick={clear}
                 >
@@ -915,6 +985,7 @@ export function ReferenceNoteEditor({
                   type="button"
                   className="min-h-11 sm:col-span-2"
                   disabled={isSaving || isHydratingPages || pageHydrationError}
+                  aria-busy={isSaving}
                   onClick={() => void savePenPictures()}
                 >
                   <PenLine aria-hidden="true" /> Save picture(s)
@@ -990,6 +1061,8 @@ export function ReferenceNoteEditor({
             type="button"
             variant="ghost"
             className="min-h-11 w-full"
+            aria-disabled={isSaving}
+            disabled={isSaving}
             onClick={cancel}
           >
             Cancel
@@ -1001,12 +1074,12 @@ export function ReferenceNoteEditor({
                 {paperFiles.map((file, index) => (
                   <figure key={file.id} className="rounded border p-2">
                     <figcaption className="mb-1 text-sm font-medium">
-                      Page {index + 1}
+                      Page {referencePaperNotePageNumber(file) ?? index + 1}
                     </figcaption>
                     {paperUrls[String(file.id)] ? (
                       <img
                         src={paperUrls[String(file.id)]}
-                        alt={`Saved paper note Page ${index + 1}`}
+                        alt={`Saved paper note Page ${referencePaperNotePageNumber(file) ?? index + 1}`}
                         className="max-h-48 w-full rounded object-contain"
                       />
                     ) : null}
@@ -1029,6 +1102,8 @@ export function ReferenceNoteEditor({
                     type="button"
                     variant="outline"
                     className="min-h-11"
+                    aria-disabled={isSaving}
+                    disabled={isSaving}
                     onClick={() => setMode("pen")}
                   >
                     Edit

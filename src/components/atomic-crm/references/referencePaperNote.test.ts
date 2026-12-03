@@ -4,6 +4,7 @@ import type { EntityFileSummary } from "../types";
 import {
   isReferencePaperNoteFile,
   makeReferencePaperNoteFile,
+  selectReferencePaperNotePageSlots,
   selectReferencePaperNoteFile,
   selectReferencePaperNoteFiles,
 } from "./referencePaperNote";
@@ -69,6 +70,23 @@ describe("reference paper note file selection", () => {
     expect(selectReferencePaperNoteFiles([pageTwo, pageOne])).toEqual([
       pageOne,
       pageTwo,
+    ]);
+  });
+
+  it("keeps a cleared middle page as a gap during hydration", () => {
+    const pageOne = file({
+      id: 21,
+      file_name: "reference-paper-note-handwriting-42-9-page-1.png",
+    });
+    const pageThree = file({
+      id: 23,
+      file_name: "reference-paper-note-handwriting-42-9-page-3.png",
+    });
+
+    expect(selectReferencePaperNotePageSlots([pageThree, pageOne])).toEqual([
+      pageOne,
+      null,
+      pageThree,
     ]);
   });
 

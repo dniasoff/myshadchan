@@ -93,6 +93,11 @@ export function hasPenInk(strokes: readonly Stroke[]): boolean {
   return strokes.some((stroke) => stroke.points.length > 0);
 }
 
+/** Pen-page edits are disabled for the full duration of a save. */
+export function canEditPenPages(isSaving: boolean): boolean {
+  return !isSaving;
+}
+
 function samePoint(left: Point, right: Point): boolean {
   return (
     left.x === right.x && left.y === right.y && left.pressure === right.pressure

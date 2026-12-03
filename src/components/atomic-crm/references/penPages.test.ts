@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ensurePenPageCount,
+  canEditPenPages,
   canReuseSavedPenPages,
   hasPenInk,
   normalizePublishedPenPages,
@@ -17,6 +18,11 @@ const stroke = (points: Point[]): Stroke => ({
 });
 
 describe("pen pages", () => {
+  it("locks edits while saving and re-enables them afterward", () => {
+    expect(canEditPenPages(true)).toBe(false);
+    expect(canEditPenPages(false)).toBe(true);
+  });
+
   it("keeps a stroke continuous when it crosses a page edge", () => {
     const pages = splitStrokeAcrossPages(
       [
@@ -179,6 +185,33 @@ describe("pen pages", () => {
     expect(afterPublish[0].strokes).toEqual([
       stroke([{ x: 24, y: 24, pressure: 0.5 }]),
     ]);
+  });
+
+  it("keeps a cleared middle page blank across reopen and re-save", () => {
+    const saved = normalizePublishedPenPages(
+      [
+        {
+          strokes: [stroke([{ x: 8, y: 8, pressure: 0.5 }])],
+          hasBackground: false,
+        },
+        { strokes: [], hasBackground: false },
+        {
+          strokes: [stroke([{ x: 24, y: 24, pressure: 0.5 }])],
+          hasBackground: false,
+        },
+      ],
+      [1, 3],
+    );
+
+    expect(saved).toEqual([
+      { strokes: [], hasBackground: true },
+      { strokes: [], hasBackground: false },
+      { strokes: [], hasBackground: true },
+    ]);
+    expect(canReuseSavedPenPages(saved, 2)).toBe(false);
+
+    const reopenedAndSaved = normalizePublishedPenPages(saved, [1, 3]);
+    expect(reopenedAndSaved).toEqual(saved);
   });
 
   it("grows through page 3 and up to the 20-page cap", () => {
