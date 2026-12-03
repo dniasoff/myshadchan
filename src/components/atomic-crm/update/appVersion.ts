@@ -64,12 +64,58 @@ export const hasUnsavedNoteText = (root: ParentNode = document) =>
     (textarea) => textarea.value !== textarea.defaultValue,
   );
 
-export const prepareForUpdate = async () => {
-  if (!("serviceWorker" in navigator)) return;
+const SERVICE_WORKER_ACTIVATION_TIMEOUT_MS = 3000;
 
-  const registration = await navigator.serviceWorker.getRegistration();
-  if (!registration) return;
+const waitForControllerChange = () =>
+  new Promise<boolean>((resolve) => {
+    const finish = (activated: boolean) => {
+      window.clearTimeout(timeoutId);
+      navigator.serviceWorker.removeEventListener(
+        "controllerchange",
+        onControllerChange,
+      );
+      resolve(activated);
+    };
 
-  await registration.update().catch(() => undefined);
-  await registration.unregister().catch(() => false);
+    const onControllerChange = () => finish(true);
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      onControllerChange,
+    );
+    const timeoutId = window.setTimeout(
+      () => finish(false),
+      SERVICE_WORKER_ACTIVATION_TIMEOUT_MS,
+    );
+  });
+
+/**
+ * Check for and activate the newest service worker without removing the
+ * current one. A failed update check leaves the working worker in place so a
+ * temporary network or browser error cannot take the app offline.
+ */
+export const prepareForUpdate = async (): Promise<boolean> => {
+  if (!("serviceWorker" in navigator)) return true;
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) return true;
+
+    await registration.update();
+
+    const waitingWorker = registration.waiting;
+    if (waitingWorker) {
+      const activation = waitForControllerChange();
+      waitingWorker.postMessage({ type: "SKIP_WAITING" });
+      // A browser may finish activation without delivering controllerchange
+      // to this page. In that case the timeout still permits a plain reload;
+      // importantly, the existing registration is never unregistered.
+      await activation;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
 };
+
+export const reloadApp = () => window.location.reload();

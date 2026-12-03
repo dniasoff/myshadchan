@@ -8,11 +8,14 @@ import {
   hasUnsavedNoteText,
   isNewerVersion,
   prepareForUpdate,
+  reloadApp,
 } from "./appVersion";
 
 export const AppUpdateBar = () => {
   const [updateReady, setUpdateReady] = useState(false);
   const [saveNoteFirst, setSaveNoteFirst] = useState(false);
+  const [updateError, setUpdateError] = useState(false);
+  const [updating, setUpdating] = useState(false);
 
   const checkForUpdate = useCallback(async () => {
     const deployedVersion = await fetchDeployedVersion();
@@ -48,8 +51,17 @@ export const AppUpdateBar = () => {
       return;
     }
 
-    await prepareForUpdate();
-    window.location.reload();
+    setSaveNoteFirst(false);
+    setUpdateError(false);
+    setUpdating(true);
+    const prepared = await prepareForUpdate();
+    if (!prepared) {
+      setUpdating(false);
+      setUpdateError(true);
+      return;
+    }
+
+    reloadApp();
   };
 
   return (
@@ -63,12 +75,18 @@ export const AppUpdateBar = () => {
         type="button"
         variant="outline"
         className="min-h-11 shrink-0 px-4 md:min-h-9"
+        disabled={updating}
         onClick={() => void update()}
       >
         Update
       </Button>
       {saveNoteFirst ? (
         <p className="text-sm text-muted-foreground">Save your note first</p>
+      ) : null}
+      {updateError ? (
+        <p className="text-sm text-muted-foreground">
+          Couldn&apos;t update. Check your internet and try again.
+        </p>
       ) : null}
     </div>
   );

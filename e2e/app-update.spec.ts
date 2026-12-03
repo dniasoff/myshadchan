@@ -28,5 +28,10 @@ test("shows the update bar when version.json reports a newer build", async ({
   await expect(
     page.getByText("A new version is ready. Tap to update"),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Update" })).toBeVisible();
+  const updateButton = page.getByRole("button", { name: "Update" });
+  await expect(updateButton).toBeVisible();
+
+  const navigation = page.waitForEvent("framenavigated");
+  await updateButton.click();
+  await navigation;
 });

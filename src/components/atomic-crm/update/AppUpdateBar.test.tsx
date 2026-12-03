@@ -5,6 +5,7 @@ import {
   getShortBuildCommitSha,
   hasUnsavedNoteText,
   isNewerVersion,
+  prepareForUpdate,
 } from "./appVersion";
 
 describe("app version checks", () => {
@@ -48,5 +49,20 @@ describe("app version checks", () => {
     );
 
     vi.unstubAllGlobals();
+  });
+
+  it("keeps the current service worker when an update check fails", async () => {
+    const update = vi.fn().mockRejectedValue(new Error("offline"));
+    const unregister = vi.fn();
+    const getRegistration = vi
+      .spyOn(navigator.serviceWorker, "getRegistration")
+      .mockResolvedValue({ update, unregister } as never);
+
+    await expect(prepareForUpdate()).resolves.toBe(false);
+    expect(getRegistration).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledOnce();
+    expect(unregister).not.toHaveBeenCalled();
+
+    getRegistration.mockRestore();
   });
 });
