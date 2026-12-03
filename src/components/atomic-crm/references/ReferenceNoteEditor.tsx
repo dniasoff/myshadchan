@@ -224,22 +224,24 @@ export function ReferenceNoteEditor({
       !isReferenceHandwritingFile(paperFile)
     ) {
       backgroundImageRef.current = null;
-      setPages((current) =>
-        current.map((page, index) =>
+      setPages((current) => {
+        if (!current[0]?.hasBackground) return current;
+        return current.map((page, index) =>
           index === 0 ? { ...page, hasBackground: false } : page,
-        ),
-      );
+        );
+      });
       redraw();
       return;
     }
     const image = new Image();
     image.onload = () => {
       backgroundImageRef.current = image;
-      setPages((current) =>
-        current.map((page, index) =>
+      setPages((current) => {
+        if (current[0]?.hasBackground) return current;
+        return current.map((page, index) =>
           index === 0 ? { ...page, hasBackground: true } : page,
-        ),
-      );
+        );
+      });
       redraw();
     };
     image.src = paperUrl;
