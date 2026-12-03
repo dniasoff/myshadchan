@@ -133,7 +133,12 @@ export function useReferencePaperNote(
       const next = Object.fromEntries(
         signed.filter(Boolean) as [string, string][],
       );
-      setPaperUrls(next);
+      setPaperUrls((current) => {
+        const unchanged =
+          Object.keys(current).length === Object.keys(next).length &&
+          Object.entries(next).every(([id, url]) => current[id] === url);
+        return unchanged ? current : next;
+      });
       setPaperUrl(paperFile ? (next[String(paperFile.id)] ?? null) : null);
     });
     return () => {
