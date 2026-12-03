@@ -140,7 +140,9 @@ test("every reference call opens one picture-only Notes box", async ({
   ).toBeVisible();
   await expect(page.getByRole("tab", { name: "Type" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Write with pen" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Upload" })).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Upload paper notes" }),
+  ).toBeVisible();
 
   const typedNote = page.getByRole("textbox", {
     name: "What Mrs Devora Gold said",
@@ -184,7 +186,7 @@ test("every reference call opens one picture-only Notes box", async ({
   await expect(page.getByRole("button", { name: "Save note" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
 
-  for (const label of ["Type", "Write with pen", "Upload"]) {
+  for (const label of ["Type", "Write with pen", "Upload paper notes"]) {
     const button = page.getByRole("tab", { name: label });
     await expect(button).toHaveCSS("min-height", "44px");
     await expect
@@ -283,7 +285,7 @@ test("every reference call opens one picture-only Notes box", async ({
   await page.getByRole("button", { name: "Save picture(s)" }).click();
   await expect(page.getByRole("status")).toContainText("Saved page 1, 2.");
 
-  await page.getByRole("tab", { name: "Upload" }).click();
+  await page.getByRole("tab", { name: "Upload paper notes" }).click();
   await expect(page.getByRole("button", { name: "Files" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Camera" })).toBeVisible();
   await expect(
@@ -303,7 +305,7 @@ test("every reference call opens one picture-only Notes box", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Notes", exact: true }).click();
   await expect(
-    page.getByRole("tab", { name: "Upload", exact: true }),
+    page.getByRole("tab", { name: "Upload paper notes", exact: true }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "Write with pen", exact: true }).click();
   const callCanvas = page.getByLabel("Handwriting canvas");
