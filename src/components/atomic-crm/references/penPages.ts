@@ -93,6 +93,23 @@ export function hasPenInk(strokes: readonly Stroke[]): boolean {
   return strokes.some((stroke) => stroke.points.length > 0);
 }
 
+/**
+ * Make the newly published raster authoritative for the pages it represents.
+ * Keeping the encoded strokes would paint the same ink twice when the saved
+ * image is hydrated as the page background, and would force needless uploads
+ * on the next save.
+ */
+export function normalizePublishedPenPages<
+  T extends { strokes: Stroke[]; hasBackground: boolean },
+>(pages: readonly T[], publishedPageNumbers: readonly number[]): T[] {
+  const published = new Set(publishedPageNumbers);
+  return pages.map((page, index) =>
+    published.has(index + 1)
+      ? { ...page, strokes: [], hasBackground: true }
+      : page,
+  );
+}
+
 /** True when an edit contains no changes that require re-encoding saved pages. */
 export function canReuseSavedPenPages(
   pages: readonly { strokes: readonly Stroke[]; hasBackground: boolean }[],

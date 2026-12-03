@@ -27,6 +27,7 @@ import {
   ensurePenPageCount,
   canReuseSavedPenPages,
   hasPenInk,
+  normalizePublishedPenPages,
   splitStrokeAcrossPages,
   type PenColour,
   type PenThickness,
@@ -668,6 +669,7 @@ export function ReferenceNoteEditor({
           }),
       );
       publishPaperFiles(uploaded);
+      setPages((current) => normalizePublishedPenPages(current, pageNumbers));
       setStatus(
         `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
       );

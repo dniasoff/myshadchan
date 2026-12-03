@@ -4,6 +4,7 @@ import {
   ensurePenPageCount,
   canReuseSavedPenPages,
   hasPenInk,
+  normalizePublishedPenPages,
   splitStrokeAcrossPages,
   type Point,
   type Stroke,
@@ -64,6 +65,31 @@ describe("pen pages", () => {
         2,
       ),
     ).toBe(false);
+  });
+
+  it("does not compound ink across same-mounted save cycles", () => {
+    const firstSave = normalizePublishedPenPages(
+      [
+        {
+          strokes: [stroke([{ x: 8, y: 8, pressure: 0.5 }])],
+          hasBackground: false,
+        },
+      ],
+      [1],
+    );
+    expect(firstSave).toEqual([{ strokes: [], hasBackground: true }]);
+
+    const secondSave = normalizePublishedPenPages(
+      [
+        {
+          ...firstSave[0],
+          strokes: [stroke([{ x: 24, y: 24, pressure: 0.5 }])],
+        },
+      ],
+      [1],
+    );
+    expect(secondSave).toEqual([{ strokes: [], hasBackground: true }]);
+    expect(canReuseSavedPenPages(secondSave, 1)).toBe(true);
   });
 
   it("grows through page 3 and up to the 20-page cap", () => {
