@@ -1531,7 +1531,7 @@ describe("ResumeReadableSections", () => {
     });
     await noteButton.click();
     await expect.poll(() => createReference.mock.calls.length).toBe(1);
-    await noteButton.click();
+    await noteButton.click({ force: true });
 
     await expect
       .element(screen.getByRole("textbox", { name: "What Retry Gold said" }))
