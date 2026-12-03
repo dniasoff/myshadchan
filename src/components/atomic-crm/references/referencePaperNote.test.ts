@@ -50,6 +50,21 @@ describe("reference paper note file selection", () => {
     expect(selectReferencePaperNoteFile([legacy])).toBe(legacy);
   });
 
+  it.each(["phone-camera-1234.png", "IMG-2026.png"])(
+    "keeps a legacy numeric-tail filename visible: %s",
+    (fileName) => {
+      const legacy = file({ file_name: fileName });
+
+      expect(selectReferencePaperNoteFiles([legacy])).toEqual([legacy]);
+    },
+  );
+
+  it("keeps a legacy filename with an unparseable page suffix visible", () => {
+    const legacy = file({ file_name: "note-page-final.png" });
+
+    expect(selectReferencePaperNotePageSlots([legacy])).toEqual([legacy]);
+  });
+
   it("gives new uploads a durable paper-note filename", () => {
     const upload = makeReferencePaperNoteFile(
       new File(["image"], "camera.jpg", { type: "image/jpeg" }),

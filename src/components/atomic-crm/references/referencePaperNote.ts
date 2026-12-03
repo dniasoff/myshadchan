@@ -15,6 +15,8 @@ const REFERENCE_PAPER_NOTE_LEGACY_CUTOFF = "2026-11-29T21:29:33.000Z";
 const REFERENCE_PAPER_NOTE_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
 const MIN_REFERENCE_PAPER_NOTE_BATCH_TIMESTAMP = Date.UTC(2000, 0, 1);
 const MAX_REFERENCE_PAPER_NOTE_BATCH_TIMESTAMP = Date.UTC(2100, 0, 1);
+const GENERATED_REFERENCE_PAPER_NOTE_FILENAME =
+  /^reference-paper-note-(?:upload|handwriting)-[^/]+-(?:\d+|Infinity)(?:-page-[^./]+)?\.(?:jpe?g|png)$/iu;
 
 /**
  * PR #87 had no discriminator. At that point the Notes editor was the only
@@ -50,6 +52,8 @@ type PageSuffix =
   { kind: "absent" } | { kind: "invalid" } | { kind: "valid"; value: number };
 
 function parseReferencePaperNotePage(file: EntityFileSummary): PageSuffix {
+  if (!GENERATED_REFERENCE_PAPER_NOTE_FILENAME.test(file.file_name))
+    return { kind: "absent" };
   const match = file.file_name.match(/-page-([^./]+)(?:\.[^.]+)?$/iu);
   if (!match) return { kind: "absent" };
   const page = Number(match[1]);
@@ -72,6 +76,8 @@ type BatchTimestamp =
   { kind: "absent" } | { kind: "invalid" } | { kind: "valid"; value: number };
 
 function parseBatchTimestamp(file: EntityFileSummary): BatchTimestamp {
+  if (!GENERATED_REFERENCE_PAPER_NOTE_FILENAME.test(file.file_name))
+    return { kind: "absent" };
   const withoutExtension = file.file_name.replace(/\.[^.]+$/u, "");
   const withoutPage = withoutExtension.replace(/-page-\d+$/iu, "");
   const match = withoutPage.match(/-(\d+|Infinity)$/iu);
