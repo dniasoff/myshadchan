@@ -238,7 +238,7 @@ test("every reference call opens one picture-only Notes box", async ({
     page.getByText(/Nothing is read or converted to text/),
   ).toHaveCount(0);
 
-  const firstCanvas = page.getByLabel("Handwriting canvas");
+  const firstCanvas = page.getByLabel("Handwriting canvas", { exact: true });
   const firstCanvasBox = await firstCanvas.boundingBox();
   if (!firstCanvasBox) throw new Error("Handwriting canvas not found");
   const firstPenEvent = {

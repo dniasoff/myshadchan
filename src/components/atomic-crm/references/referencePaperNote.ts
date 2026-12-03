@@ -110,7 +110,9 @@ export function useReferencePaperNote(
     let active = true;
     if (!enabled || selectedPaperFiles.length === 0) {
       setPaperUrl(null);
-      setPaperUrls({});
+      setPaperUrls((current) =>
+        Object.keys(current).length === 0 ? current : {},
+      );
       return;
     }
     void Promise.all(
