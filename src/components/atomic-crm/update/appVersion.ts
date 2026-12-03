@@ -106,10 +106,10 @@ export const prepareForUpdate = async (): Promise<boolean> => {
     if (waitingWorker) {
       const activation = waitForControllerChange();
       waitingWorker.postMessage({ type: "SKIP_WAITING" });
-      // A browser may finish activation without delivering controllerchange
-      // to this page. In that case the timeout still permits a plain reload;
-      // importantly, the existing registration is never unregistered.
-      await activation;
+      // Do not reload until this page confirms that the new worker controls
+      // it. A timeout is a failed update, not permission to reload the old
+      // cache; importantly, the existing registration is never unregistered.
+      if (!(await activation)) return false;
     }
 
     return true;

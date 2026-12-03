@@ -65,4 +65,25 @@ describe("app version checks", () => {
 
     getRegistration.mockRestore();
   });
+
+  it("does not report success when the waiting worker never activates", async () => {
+    vi.useFakeTimers();
+    const update = vi.fn().mockResolvedValue(undefined);
+    const postMessage = vi.fn();
+    const getRegistration = vi
+      .spyOn(navigator.serviceWorker, "getRegistration")
+      .mockResolvedValue({
+        update,
+        waiting: { postMessage },
+      } as never);
+
+    const prepared = prepareForUpdate();
+    await vi.advanceTimersByTimeAsync(3000);
+
+    await expect(prepared).resolves.toBe(false);
+    expect(postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+
+    getRegistration.mockRestore();
+    vi.useRealTimers();
+  });
 });
