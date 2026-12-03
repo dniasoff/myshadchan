@@ -494,15 +494,15 @@ function WhatsAppTextSource({
               ) : null}
               {hasNoResumeText && !promotedPhotos.has(attachment.path) ? (
                 <p className="mt-2 text-sm text-muted-foreground">
-                  This picture will not be added to Photo automatically. It
-                  stays private in Files until you choose to use it as Photo.
+                  This picture is added to Photo automatically when you file it
+                  and kept in Files too.
                 </p>
               ) : null}
             </>
           ) : canPromotePictureToPhoto(attachment) ? (
             <p className="mt-3 text-sm text-muted-foreground">
-              This picture will be added to Photo automatically when you file
-              it. It stays private in Files until then.
+              This picture is added to Photo automatically when you file it and
+              kept in Files too.
             </p>
           ) : (
             <p className="mt-3 text-sm text-muted-foreground">

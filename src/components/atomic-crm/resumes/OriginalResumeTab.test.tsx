@@ -129,7 +129,7 @@ describe("OriginalResumeTab WhatsApp picture handling", () => {
       .toBeInTheDocument();
   });
 
-  it("does not offer manual promotion when the suggestion has no Photo", async () => {
+  it("explains that a JPEG/PNG is filed in Photo and retained in Files", async () => {
     signInboxAttachmentUrl.mockReset().mockResolvedValue("fresh-picture-url");
     const capture = buildCapture([
       {
@@ -145,7 +145,7 @@ describe("OriginalResumeTab WhatsApp picture handling", () => {
     await expect
       .element(
         screen.getByText(
-          "This picture will be added to Photo automatically when you file it. It stays private in Files until then.",
+          "This picture is added to Photo automatically when you file it and kept in Files too.",
         ),
       )
       .toBeInTheDocument();
@@ -156,7 +156,7 @@ describe("OriginalResumeTab WhatsApp picture handling", () => {
     ).toHaveLength(0);
   });
 
-  it("keeps a resume picture private and offers explicit Photo promotion", async () => {
+  it("keeps the original resume picture available while automatic filing adds Photo", async () => {
     signInboxAttachmentUrl.mockReset().mockResolvedValue("fresh-picture-url");
     const capture = buildCapture(
       [
@@ -221,14 +221,14 @@ describe("OriginalResumeTab WhatsApp picture handling", () => {
     await expect
       .element(
         screen.getByText(
-          "This picture will be added to Photo automatically when you file it. It stays private in Files until then.",
+          "This picture is added to Photo automatically when you file it and kept in Files too.",
         ),
       )
       .not.toBeInTheDocument();
     await expect
       .element(
         screen.getByText(
-          "This picture will not be added to Photo automatically. It stays private in Files until you choose to use it as Photo.",
+          "This picture is added to Photo automatically when you file it and kept in Files too.",
         ),
       )
       .toBeInTheDocument();
