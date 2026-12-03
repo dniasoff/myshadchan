@@ -159,6 +159,7 @@ export function ReferenceNoteEditor({
   const activePointerRef = useRef<ActivePointer | null>(null);
   const backgroundImagesRef = useRef<Array<HTMLImageElement | null>>([]);
   const pagesRef = useRef<PenPage[]>([emptyPage()]);
+  const isSavingRef = useRef(false);
   const noteDirty = useRef(false);
   const [note, setNote] = useState(link.what_they_said ?? "");
   const [mode, setMode] = useState<NoteEntryMode>("type");
@@ -603,62 +604,66 @@ export function ReferenceNoteEditor({
     );
   };
   const savePenPictures = async () => {
-    const currentPages = pagesRef.current;
-    if (canReuseSavedPenPages(currentPages, paperFiles.length)) {
-      const pageNumbers = paperFiles.map((_, index) => index + 1);
-      setStatus(
-        `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
-      );
-      notify(
-        translate("crm.entity360.resume.readable.noteSaved", {
-          _: "Saved to the call log.",
-        }),
-        { type: "success" },
-      );
-      return;
-    }
-    const uploads: Array<
-      () => Promise<Awaited<ReturnType<CrmDataProvider["uploadEntityFile"]>>>
-    > = [];
-    const pageNumbers: number[] = [];
-    const batchTimestamp = Date.now();
-    for (let index = 0; index < currentPages.length; index += 1) {
-      const page = currentPages[index];
-      if (!hasPenInk(page.strokes) && !page.hasBackground) continue;
-      const canvas = canvasRefs.current[index];
-      if (!canvas) continue;
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/png"),
-      );
-      if (!blob) {
-        notify("We could not save this picture. Try again.", { type: "error" });
+    if (isSavingRef.current) return;
+    isSavingRef.current = true;
+    setIsSaving(true);
+    const snapshotPages = pagesRef.current;
+    try {
+      if (canReuseSavedPenPages(snapshotPages, paperFiles.length)) {
+        const pageNumbers = paperFiles.map((_, index) => index + 1);
+        setStatus(
+          `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
+        );
+        notify(
+          translate("crm.entity360.resume.readable.noteSaved", {
+            _: "Saved to the call log.",
+          }),
+          { type: "success" },
+        );
         return;
       }
-      const file = makeReferencePaperNoteFile(
-        new File([blob], `handwriting-${link.id}-${Date.now()}.png`, {
-          type: "image/png",
-        }),
-        link.reference_id,
-        "handwriting",
-        index + 1,
-        batchTimestamp,
-      );
-      pageNumbers.push(index + 1);
-      uploads.push(() =>
-        dataProvider.uploadEntityFile({
-          targetType: "reference",
-          targetId: link.reference_id,
-          file,
-          // Reference files live in the private storage bucket. The
-          // existing entity_files constraint only permits shared row
-          // visibility for reference targets.
-          visibility: "shared",
-        }),
-      );
-    }
-    if (uploads.length === 0) return;
-    setIsSaving(true);
-    try {
+      const uploads: Array<
+        () => Promise<Awaited<ReturnType<CrmDataProvider["uploadEntityFile"]>>>
+      > = [];
+      const pageNumbers: number[] = [];
+      const batchTimestamp = Date.now();
+      for (let index = 0; index < snapshotPages.length; index += 1) {
+        const page = snapshotPages[index];
+        if (!hasPenInk(page.strokes) && !page.hasBackground) continue;
+        const canvas = canvasRefs.current[index];
+        if (!canvas) continue;
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/png"),
+        );
+        if (!blob) {
+          notify("We could not save this picture. Try again.", {
+            type: "error",
+          });
+          return;
+        }
+        const file = makeReferencePaperNoteFile(
+          new File([blob], `handwriting-${link.id}-${Date.now()}.png`, {
+            type: "image/png",
+          }),
+          link.reference_id,
+          "handwriting",
+          index + 1,
+          batchTimestamp,
+        );
+        pageNumbers.push(index + 1);
+        uploads.push(() =>
+          dataProvider.uploadEntityFile({
+            targetType: "reference",
+            targetId: link.reference_id,
+            file,
+            // Reference files live in the private storage bucket. The
+            // existing entity_files constraint only permits shared row
+            // visibility for reference targets.
+            visibility: "shared",
+          }),
+        );
+      }
+      if (uploads.length === 0) return;
       const uploaded = await replaceReferencePaperFiles(
         uploads,
         removePrevious,
@@ -669,7 +674,9 @@ export function ReferenceNoteEditor({
           }),
       );
       publishPaperFiles(uploaded);
-      setPages((current) => normalizePublishedPenPages(current, pageNumbers));
+      setPages((current) =>
+        normalizePublishedPenPages(current, pageNumbers, snapshotPages),
+      );
       setStatus(
         `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
       );
@@ -687,6 +694,7 @@ export function ReferenceNoteEditor({
         { type: "error" },
       );
     } finally {
+      isSavingRef.current = false;
       setIsSaving(false);
     }
   };

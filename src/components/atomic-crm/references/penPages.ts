@@ -101,10 +101,15 @@ export function hasPenInk(strokes: readonly Stroke[]): boolean {
  */
 export function normalizePublishedPenPages<
   T extends { strokes: Stroke[]; hasBackground: boolean },
->(pages: readonly T[], publishedPageNumbers: readonly number[]): T[] {
+>(
+  pages: readonly T[],
+  publishedPageNumbers: readonly number[],
+  snapshotPages?: readonly T[],
+): T[] {
   const published = new Set(publishedPageNumbers);
   return pages.map((page, index) =>
-    published.has(index + 1)
+    published.has(index + 1) &&
+    (!snapshotPages || page.strokes === snapshotPages[index]?.strokes)
       ? { ...page, strokes: [], hasBackground: true }
       : page,
   );

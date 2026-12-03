@@ -92,6 +92,37 @@ describe("pen pages", () => {
     expect(canReuseSavedPenPages(secondSave, 1)).toBe(true);
   });
 
+  it("preserves a stroke added after the save snapshot for the next save", () => {
+    const snapshot = [
+      {
+        strokes: [stroke([{ x: 8, y: 8, pressure: 0.5 }])],
+        hasBackground: false,
+      },
+    ];
+    const editedDuringSave = [
+      {
+        ...snapshot[0],
+        strokes: [
+          ...snapshot[0].strokes,
+          stroke([{ x: 24, y: 24, pressure: 0.5 }]),
+        ],
+      },
+    ];
+
+    const afterPublish = normalizePublishedPenPages(
+      editedDuringSave,
+      [1],
+      snapshot,
+    );
+
+    expect(afterPublish[0].strokes).toHaveLength(2);
+    expect(afterPublish[0].strokes[1].points[0].x).toBe(24);
+    expect(canReuseSavedPenPages(afterPublish, 1)).toBe(false);
+
+    const nextSave = normalizePublishedPenPages(afterPublish, [1]);
+    expect(nextSave).toEqual([{ strokes: [], hasBackground: true }]);
+  });
+
   it("grows through page 3 and up to the 20-page cap", () => {
     let pageCount = 1;
     for (let pageIndex = 1; pageIndex < 20; pageIndex += 1) {
