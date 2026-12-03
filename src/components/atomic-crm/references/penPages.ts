@@ -93,6 +93,49 @@ export function hasPenInk(strokes: readonly Stroke[]): boolean {
   return strokes.some((stroke) => stroke.points.length > 0);
 }
 
+function samePoint(left: Point, right: Point): boolean {
+  return (
+    left.x === right.x && left.y === right.y && left.pressure === right.pressure
+  );
+}
+
+function sameStroke(left: Stroke, right: Stroke): boolean {
+  return (
+    left.colour === right.colour &&
+    left.thickness === right.thickness &&
+    left.points.length === right.points.length &&
+    left.points.every((point, index) => samePoint(point, right.points[index]))
+  );
+}
+
+function appendedStrokeTail(
+  current: readonly Stroke[],
+  snapshot: readonly Stroke[],
+): Stroke[] | null {
+  if (current.length < snapshot.length) return null;
+  const tail: Stroke[] = [];
+  for (let index = 0; index < snapshot.length; index += 1) {
+    const savedStroke = snapshot[index];
+    const currentStroke = current[index];
+    if (sameStroke(currentStroke, savedStroke)) continue;
+    const isLastSavedStroke = index === snapshot.length - 1;
+    const hasSavedPointsAsPrefix =
+      currentStroke.colour === savedStroke.colour &&
+      currentStroke.thickness === savedStroke.thickness &&
+      currentStroke.points.length > savedStroke.points.length &&
+      savedStroke.points.every((point, pointIndex) =>
+        samePoint(point, currentStroke.points[pointIndex]),
+      );
+    if (!isLastSavedStroke || !hasSavedPointsAsPrefix) return null;
+    tail.push({
+      ...currentStroke,
+      points: currentStroke.points.slice(savedStroke.points.length),
+    });
+  }
+  tail.push(...current.slice(snapshot.length));
+  return tail;
+}
+
 /**
  * Make the newly published raster authoritative for the pages it represents.
  * Keeping the encoded strokes would paint the same ink twice when the saved
@@ -108,9 +151,17 @@ export function normalizePublishedPenPages<
 ): T[] {
   const published = new Set(publishedPageNumbers);
   return pages.map((page, index) =>
-    published.has(index + 1) &&
-    (!snapshotPages || page.strokes === snapshotPages[index]?.strokes)
-      ? { ...page, strokes: [], hasBackground: true }
+    published.has(index + 1)
+      ? (() => {
+          if (!snapshotPages)
+            return { ...page, strokes: [], hasBackground: true };
+          const snapshotPage = snapshotPages[index];
+          if (!snapshotPage) return page;
+          const tail = appendedStrokeTail(page.strokes, snapshotPage.strokes);
+          return tail === null
+            ? page
+            : { ...page, strokes: tail, hasBackground: true };
+        })()
       : page,
   );
 }

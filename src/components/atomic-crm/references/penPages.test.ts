@@ -115,12 +115,70 @@ describe("pen pages", () => {
       snapshot,
     );
 
-    expect(afterPublish[0].strokes).toHaveLength(2);
-    expect(afterPublish[0].strokes[1].points[0].x).toBe(24);
+    expect(afterPublish[0].strokes).toHaveLength(1);
+    expect(afterPublish[0].strokes[0].points[0].x).toBe(24);
     expect(canReuseSavedPenPages(afterPublish, 1)).toBe(false);
 
     const nextSave = normalizePublishedPenPages(afterPublish, [1]);
     expect(nextSave).toEqual([{ strokes: [], hasBackground: true }]);
+  });
+
+  it("normalizes untouched pages while preserving edits on another page", () => {
+    const snapshot = [
+      {
+        strokes: [stroke([{ x: 8, y: 8, pressure: 0.5 }])],
+        hasBackground: false,
+      },
+      {
+        strokes: [stroke([{ x: 12, y: 12, pressure: 0.5 }])],
+        hasBackground: false,
+      },
+    ];
+    const editedDuringSave = snapshot.map((page) => ({
+      ...page,
+      strokes: page.strokes.map((savedStroke) => ({
+        ...savedStroke,
+        points: [...savedStroke.points],
+      })),
+    }));
+    editedDuringSave[1].strokes.push(stroke([{ x: 24, y: 24, pressure: 0.5 }]));
+
+    const afterPublish = normalizePublishedPenPages(
+      editedDuringSave,
+      [1, 2],
+      snapshot,
+    );
+
+    expect(afterPublish).toEqual([
+      { strokes: [], hasBackground: true },
+      {
+        strokes: [stroke([{ x: 24, y: 24, pressure: 0.5 }])],
+        hasBackground: true,
+      },
+    ]);
+  });
+
+  it("keeps only points added to the saved last stroke", () => {
+    const saved = stroke([{ x: 8, y: 8, pressure: 0.5 }]);
+    const afterPublish = normalizePublishedPenPages(
+      [
+        {
+          strokes: [
+            {
+              ...saved,
+              points: [...saved.points, { x: 24, y: 24, pressure: 0.5 }],
+            },
+          ],
+          hasBackground: false,
+        },
+      ],
+      [1],
+      [{ strokes: [saved], hasBackground: false }],
+    );
+
+    expect(afterPublish[0].strokes).toEqual([
+      stroke([{ x: 24, y: 24, pressure: 0.5 }]),
+    ]);
   });
 
   it("grows through page 3 and up to the 20-page cap", () => {

@@ -489,17 +489,12 @@ export function ReferenceNoteEditor({
     thicknessToUse: PenThickness,
   ) => {
     setPages((current) => {
-      const next = current.map((page) => ({
-        ...page,
-        strokes: page.strokes.map((stroke) => ({
-          ...stroke,
-          points: [...stroke.points],
-        })),
-      }));
+      const next = [...current];
       segments.forEach((points, pageIndex) => {
         if (points.length === 0 || pageIndex >= MAX_PEN_PAGES) return;
         while (next.length <= pageIndex) next.push(emptyPage());
-        const strokes = next[pageIndex].strokes;
+        const strokes = next[pageIndex].strokes.slice();
+        next[pageIndex] = { ...next[pageIndex], strokes };
         const last = strokes.at(-1);
         if (
           last &&
