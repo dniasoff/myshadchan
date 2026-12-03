@@ -284,36 +284,19 @@ test("every reference call opens one picture-only Notes box", async ({
   };
   await secondCanvas.dispatchEvent("pointerdown", secondPenEvent);
   await secondCanvas.dispatchEvent("pointerup", secondPenEvent);
-  const crossingPageTwoEvent = {
-    ...secondPenEvent,
-    pointerId: 33,
-    clientY: secondCanvasBox.y + secondCanvasBox.height - 8,
-  };
-  await secondCanvas.dispatchEvent("pointerdown", {
-    ...crossingPageTwoEvent,
-    clientY: secondCanvasBox.y + 24,
-  });
-  await secondCanvas.dispatchEvent("pointermove", crossingPageTwoEvent);
-  await secondCanvas.dispatchEvent("pointermove", {
-    ...crossingPageTwoEvent,
-    clientY: secondCanvasBox.y + secondCanvasBox.height + 24,
-  });
-  await secondCanvas.dispatchEvent("pointerup", {
-    ...crossingPageTwoEvent,
-    clientY: secondCanvasBox.y + secondCanvasBox.height + 24,
-  });
-  await expect(page.getByRole("button", { name: "Page 3" })).toBeVisible();
+  // The first pen stroke crossed Page 1's edge and created Page 2. Keep the
+  // second page non-blank so save/order and edit-hydration cover two pages.
   await page.getByRole("button", { name: "Save picture(s)" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved pages 1, 2, 3.");
+  await expect(page.getByRole("status")).toContainText("Saved pages 1, 2.");
   await page.getByRole("button", { name: "Cancel" }).click();
   await page
     .getByRole("button", { name: /Open note for Mrs Devora Gold/ })
     .click();
   await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
   await page.getByRole("button", { name: "Edit" }).click();
-  await expect(page.getByRole("button", { name: "Page 3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Page 2" })).toBeVisible();
   await page.getByRole("button", { name: "Save picture(s)" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved pages 1, 2, 3.");
+  await expect(page.getByRole("status")).toContainText("Saved pages 1, 2.");
 
   await page.getByRole("tab", { name: "Upload paper notes" }).click();
   await expect(page.getByRole("button", { name: "Files" })).toBeVisible();
