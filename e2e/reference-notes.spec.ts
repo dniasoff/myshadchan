@@ -211,7 +211,9 @@ test("every reference call opens one picture-only Notes box", async ({
   }
 
   await page.getByRole("tab", { name: "Write with pen" }).click();
-  await expect(page.getByLabel("Handwriting canvas")).toBeVisible();
+  await expect(
+    page.getByLabel("Handwriting canvas", { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save picture(s)" }),
   ).toBeVisible();
@@ -308,7 +310,7 @@ test("every reference call opens one picture-only Notes box", async ({
     page.getByRole("tab", { name: "Upload paper notes", exact: true }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "Write with pen", exact: true }).click();
-  const callCanvas = page.getByLabel("Handwriting canvas");
+  const callCanvas = page.getByLabel("Handwriting canvas", { exact: true });
   await expect(callCanvas).toBeVisible();
   await expect(callCanvas).toHaveCSS("touch-action", "pan-y");
   await expect(
