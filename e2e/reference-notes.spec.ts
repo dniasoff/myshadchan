@@ -140,9 +140,7 @@ test("every reference call opens one picture-only Notes box", async ({
   ).toBeVisible();
   await expect(page.getByRole("tab", { name: "Type" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Write with pen" })).toBeVisible();
-  await expect(
-    page.getByRole("tab", { name: "Upload paper notes" }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Upload" })).toBeVisible();
 
   const typedNote = page.getByRole("textbox", {
     name: "What Mrs Devora Gold said",
@@ -186,7 +184,7 @@ test("every reference call opens one picture-only Notes box", async ({
   await expect(page.getByRole("button", { name: "Save note" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
 
-  for (const label of ["Type", "Write with pen", "Upload paper notes"]) {
+  for (const label of ["Type", "Write with pen", "Upload"]) {
     const button = page.getByRole("tab", { name: label });
     await expect(button).toHaveCSS("min-height", "44px");
     await expect
@@ -213,32 +211,80 @@ test("every reference call opens one picture-only Notes box", async ({
   await page.getByRole("tab", { name: "Write with pen" }).click();
   await expect(page.getByLabel("Handwriting canvas")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Save picture" }),
+    page.getByRole("button", { name: "Save picture(s)" }),
   ).toBeVisible();
   await expect
     .poll(() =>
-      page.getByRole("button", { name: "Save picture" }).evaluate((element) => {
-        const buttonElement = element as unknown as {
-          getBoundingClientRect: () => { height: number };
-          scrollWidth: number;
-          clientWidth: number;
-          scrollHeight: number;
-          clientHeight: number;
-        };
-        const rect = buttonElement.getBoundingClientRect();
-        return (
-          rect.height >= 44 &&
-          buttonElement.scrollWidth <= buttonElement.clientWidth &&
-          buttonElement.scrollHeight <= buttonElement.clientHeight
-        );
-      }),
+      page
+        .getByRole("button", { name: "Save picture(s)" })
+        .evaluate((element) => {
+          const buttonElement = element as unknown as {
+            getBoundingClientRect: () => { height: number };
+            scrollWidth: number;
+            clientWidth: number;
+            scrollHeight: number;
+            clientHeight: number;
+          };
+          const rect = buttonElement.getBoundingClientRect();
+          return (
+            rect.height >= 44 &&
+            buttonElement.scrollWidth <= buttonElement.clientWidth &&
+            buttonElement.scrollHeight <= buttonElement.clientHeight
+          );
+        }),
     )
     .toBe(true);
   await expect(
     page.getByText(/Nothing is read or converted to text/),
   ).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "Upload paper notes" }).click();
+  await page.evaluate(() => {
+    const canvas = document.querySelector(
+      '[aria-label="Handwriting canvas"]',
+    ) as HTMLCanvasElement;
+    const rect = canvas.getBoundingClientRect();
+    const dispatch = (type: string, clientY: number) =>
+      canvas.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerId: 31,
+          pointerType: "pen",
+          isPrimary: true,
+          clientX: rect.left + 24,
+          clientY,
+          pressure: 0.7,
+        }),
+      );
+    dispatch("pointerdown", rect.top + 24);
+    dispatch("pointermove", rect.bottom - 8);
+    dispatch("pointermove", rect.bottom + 24);
+    dispatch("pointerup", rect.bottom + 24);
+  });
+  await expect(page.getByRole("button", { name: "Page 2" })).toBeVisible();
+  await page.evaluate(() => {
+    const canvas = document.querySelector(
+      '[aria-label="Handwriting canvas Page 2"]',
+    ) as HTMLCanvasElement;
+    const rect = canvas.getBoundingClientRect();
+    const dispatch = (type: string) =>
+      canvas.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerId: 32,
+          pointerType: "pen",
+          isPrimary: true,
+          clientX: rect.left + 48,
+          clientY: rect.top + 36,
+          pressure: 0.6,
+        }),
+      );
+    dispatch("pointerdown");
+    dispatch("pointerup");
+  });
+  await page.getByRole("button", { name: "Save picture(s)" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved page 1, 2.");
+
+  await page.getByRole("tab", { name: "Upload" }).click();
   await expect(page.getByRole("button", { name: "Files" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Camera" })).toBeVisible();
   await expect(
@@ -258,14 +304,14 @@ test("every reference call opens one picture-only Notes box", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Notes", exact: true }).click();
   await expect(
-    page.getByRole("tab", { name: "Upload paper notes", exact: true }),
+    page.getByRole("tab", { name: "Upload", exact: true }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "Write with pen", exact: true }).click();
   const callCanvas = page.getByLabel("Handwriting canvas");
   await expect(callCanvas).toBeVisible();
-  await expect(callCanvas).toHaveCSS("touch-action", "none");
+  await expect(callCanvas).toHaveCSS("touch-action", "pan-y");
   await expect(
-    page.getByRole("button", { name: "Save picture", exact: true }),
+    page.getByRole("button", { name: "Save picture(s)", exact: true }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();

@@ -55,3 +55,29 @@ export async function replaceReferencePaperFile(
   }
   return uploaded;
 }
+
+/**
+ * Upload a set of replacement pages before removing any previous pages. Any
+ * failure removes every new row/object that was created by this operation.
+ */
+export async function replaceReferencePaperFiles(
+  uploads: readonly (() => Promise<EntityFile>)[],
+  removePrevious: readonly (() => Promise<void>)[],
+  rollbackUpload: (uploaded: EntityFile) => Promise<void>,
+): Promise<EntityFile[]> {
+  const uploaded: EntityFile[] = [];
+  try {
+    for (const upload of uploads) uploaded.push(await upload());
+    for (const remove of removePrevious) await remove();
+    return uploaded;
+  } catch (error) {
+    for (const file of uploaded) {
+      try {
+        await rollbackUpload(file);
+      } catch (rollbackError) {
+        console.error("Reference paper pages rollback failed", rollbackError);
+      }
+    }
+    throw error;
+  }
+}

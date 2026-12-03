@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   REFERENCE_PAPER_MAX_BYTES,
+  replaceReferencePaperFiles,
   replaceReferencePaperFile,
   validateReferencePaperImage,
   validateReferencePaperImageType,
@@ -47,5 +48,22 @@ describe("reference paper note validation", () => {
       replaceReferencePaperFile(upload, removePrevious, rollbackUpload),
     ).rejects.toThrow("delete failed");
     expect(rollbackUpload).toHaveBeenCalledWith(uploaded);
+  });
+
+  it("rolls back every uploaded page when a later page fails", async () => {
+    const first = {
+      id: 901,
+      storage_path: "account/reference/page-1.png",
+    } as never;
+    const upload = vi
+      .fn()
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new Error("page 2 failed"));
+    const rollbackUpload = vi.fn().mockResolvedValue(undefined);
+
+    await expect(
+      replaceReferencePaperFiles([upload, upload], [], rollbackUpload),
+    ).rejects.toThrow("page 2 failed");
+    expect(rollbackUpload).toHaveBeenCalledExactlyOnceWith(first);
   });
 });

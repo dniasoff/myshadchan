@@ -1,0 +1,79 @@
+export type PenColour = "#111827" | "#1d4ed8" | "#dc2626";
+export type PenThickness = "thin" | "thick";
+export type Point = { x: number; y: number; pressure: number };
+export type Stroke = {
+  colour: PenColour;
+  thickness: PenThickness;
+  points: Point[];
+};
+
+/** Split a continuous stroke into page-local point lists without dropping the edge. */
+export function splitStrokeAcrossPages(
+  points: readonly Point[],
+  pageHeight: number,
+): Point[][] {
+  if (points.length === 0 || pageHeight <= 0) return [];
+  const pages: Point[][] = [[]];
+  const add = (page: number, point: Point) => {
+    while (pages.length <= page) pages.push([]);
+    const target = pages[page];
+    if (
+      target.length === 0 ||
+      target.at(-1)?.x !== point.x ||
+      target.at(-1)?.y !== point.y
+    )
+      target.push(point);
+  };
+
+  let previous = points[0];
+  let previousPage = Math.max(0, Math.floor(previous.y / pageHeight));
+  add(previousPage, {
+    ...previous,
+    y: previous.y - previousPage * pageHeight,
+  });
+  for (const current of points.slice(1)) {
+    const currentPage = Math.max(0, Math.floor(current.y / pageHeight));
+    if (currentPage === previousPage) {
+      add(currentPage, {
+        ...current,
+        y: current.y - currentPage * pageHeight,
+      });
+    } else {
+      const direction = currentPage > previousPage ? 1 : -1;
+      let page = previousPage;
+      let from = previous;
+      while (page !== currentPage) {
+        const edge =
+          direction > 0 ? (page + 1) * pageHeight : page * pageHeight;
+        const denominator = current.y - from.y;
+        const ratio = denominator === 0 ? 0 : (edge - from.y) / denominator;
+        const edgePoint = {
+          x: from.x + (current.x - from.x) * ratio,
+          y: edge,
+          pressure: from.pressure + (current.pressure - from.pressure) * ratio,
+        };
+        add(page, {
+          ...edgePoint,
+          y: edge - page * pageHeight,
+        });
+        page += direction;
+        add(page, {
+          ...edgePoint,
+          y: edge - page * pageHeight,
+        });
+        from = edgePoint;
+      }
+      add(currentPage, {
+        ...current,
+        y: current.y - currentPage * pageHeight,
+      });
+      previousPage = currentPage;
+    }
+    previous = current;
+  }
+  return pages;
+}
+
+export function hasPenInk(strokes: readonly Stroke[]): boolean {
+  return strokes.some((stroke) => stroke.points.length > 0);
+}

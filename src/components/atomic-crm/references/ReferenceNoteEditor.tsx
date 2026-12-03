@@ -12,18 +12,25 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 import type { CrmDataProvider } from "../providers/types";
 import {
   REFERENCE_PAPER_ACCEPT,
   REFERENCE_PAPER_MAX_BYTES,
+  replaceReferencePaperFiles,
   validateReferencePaperImage,
   validateReferencePaperImageType,
-  replaceReferencePaperFile,
 } from "../providers/referencePaperNotes";
 import type { ReferenceLinkSummary } from "../types";
+import {
+  hasPenInk,
+  splitStrokeAcrossPages,
+  type PenColour,
+  type PenThickness,
+  type Point,
+  type Stroke,
+} from "./penPages";
 import {
   isReferenceHandwritingFile,
   makeReferencePaperNoteFile,
@@ -31,16 +38,26 @@ import {
 } from "./referencePaperNote";
 
 type NoteEntryMode = "type" | "pen" | "upload";
-type PenColour = "#111827" | "#1d4ed8" | "#dc2626";
-type PenThickness = "thin" | "thick";
-type Point = { x: number; y: number; pressure: number };
-type Stroke = { colour: PenColour; thickness: PenThickness; points: Point[] };
+type PenPage = { strokes: Stroke[]; hasBackground: boolean };
+type ActivePointer = {
+  pointerId: number;
+  last: Point;
+  pageHeight: number;
+  colour: PenColour;
+  thickness: PenThickness;
+};
 
+const MAX_PEN_PAGES = 20;
+const PEN_PAGE_MARGIN = 72;
 const PEN_COLOURS: readonly { label: string; value: PenColour }[] = [
   { label: "Black", value: "#111827" },
   { label: "Blue", value: "#1d4ed8" },
   { label: "Red", value: "#dc2626" },
 ];
+
+function emptyPage(): PenPage {
+  return { strokes: [], hasBackground: false };
+}
 
 function drawCanvas(
   canvas: HTMLCanvasElement,
@@ -132,50 +149,71 @@ export function ReferenceNoteEditor({
   onOpenChange: (open: boolean) => void;
 }): ReactElement {
   const dataProvider = useDataProvider<CrmDataProvider>();
-  const isMobile = useIsMobile();
   const notify = useNotify();
   const refresh = useRefresh();
   const translate = useTranslate();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const activePointerRef = useRef<number | null>(null);
+  const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([]);
+  const activePointerRef = useRef<ActivePointer | null>(null);
   const backgroundImageRef = useRef<HTMLImageElement | null>(null);
+  const pagesRef = useRef<PenPage[]>([emptyPage()]);
   const noteDirty = useRef(false);
   const [note, setNote] = useState(link.what_they_said ?? "");
   const [mode, setMode] = useState<NoteEntryMode>("type");
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [pages, setPagesState] = useState<PenPage[]>([emptyPage()]);
+  const [activePage, setActivePage] = useState(0);
   const [colour, setColour] = useState<PenColour>(PEN_COLOURS[0].value);
   const [thickness, setThickness] = useState<PenThickness>("thin");
   const [isSaving, setIsSaving] = useState(false);
   const [status, setStatus] = useState("");
   const [pendingLargeFile, setPendingLargeFile] = useState<File | null>(null);
-  const [hasBackground, setHasBackground] = useState(false);
+  const { paperFile, paperUrl, paperFiles, paperUrls, refetchPaperFiles } =
+    useReferencePaperNote(link, open);
 
-  const { paperFile, paperUrl, refetchPaperFiles } = useReferencePaperNote(
-    link,
-    open,
-  );
-
+  const setPages = useCallback((update: (current: PenPage[]) => PenPage[]) => {
+    setPagesState((current) => {
+      const next = update(current);
+      pagesRef.current = next;
+      return next;
+    });
+  }, []);
   const redraw = useCallback(() => {
-    if (canvasRef.current)
-      drawCanvas(canvasRef.current, strokes, backgroundImageRef.current);
-  }, [strokes]);
+    canvasRefs.current.forEach((canvas, index) => {
+      if (canvas)
+        drawCanvas(
+          canvas,
+          pagesRef.current[index]?.strokes ?? [],
+          index === 0 ? backgroundImageRef.current : null,
+        );
+    });
+  }, []);
 
   useEffect(() => {
+    pagesRef.current = pages;
     if (!open || mode !== "pen") return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
     const resize = () => {
       const ratio = window.devicePixelRatio || 1;
-      canvas.width = Math.max(1, Math.round(canvas.clientWidth * ratio));
-      canvas.height = Math.max(1, Math.round(canvas.clientHeight * ratio));
-      drawCanvas(canvas, strokes, backgroundImageRef.current);
+      canvasRefs.current.forEach((canvas, index) => {
+        if (!canvas) return;
+        canvas.width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+        canvas.height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+        drawCanvas(
+          canvas,
+          pagesRef.current[index]?.strokes ?? [],
+          index === 0 ? backgroundImageRef.current : null,
+        );
+      });
     };
     resize();
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
-    observer?.observe(canvas);
-    return () => observer?.disconnect();
-  }, [mode, open, redraw, strokes]);
+    const observers = canvasRefs.current
+      .filter((canvas): canvas is HTMLCanvasElement => Boolean(canvas))
+      .map((canvas) => {
+        if (typeof ResizeObserver === "undefined") return null;
+        const observer = new ResizeObserver(resize);
+        observer.observe(canvas);
+        return observer;
+      });
+    return () => observers.forEach((observer) => observer?.disconnect());
+  }, [mode, open, pages]);
 
   useEffect(() => {
     if (
@@ -186,21 +224,29 @@ export function ReferenceNoteEditor({
       !isReferenceHandwritingFile(paperFile)
     ) {
       backgroundImageRef.current = null;
-      setHasBackground(false);
+      setPages((current) =>
+        current.map((page, index) =>
+          index === 0 ? { ...page, hasBackground: false } : page,
+        ),
+      );
       redraw();
       return;
     }
     const image = new Image();
     image.onload = () => {
       backgroundImageRef.current = image;
-      setHasBackground(true);
+      setPages((current) =>
+        current.map((page, index) =>
+          index === 0 ? { ...page, hasBackground: true } : page,
+        ),
+      );
       redraw();
     };
     image.src = paperUrl;
     return () => {
       image.onload = null;
     };
-  }, [mode, open, paperFile, paperUrl, redraw]);
+  }, [mode, open, paperFile, paperUrl, redraw, setPages]);
 
   useEffect(() => {
     if (open && !noteDirty.current) setNote(link.what_they_said ?? "");
@@ -216,7 +262,6 @@ export function ReferenceNoteEditor({
       { type: "success" },
     );
   };
-
   const saveNote = async () => {
     const nextNote = note.trim();
     const previousNote = (link.what_they_said ?? "").trim();
@@ -248,6 +293,13 @@ export function ReferenceNoteEditor({
     }
   };
 
+  const removePrevious = paperFiles.map(
+    (file) => () =>
+      dataProvider.deleteEntityFile({
+        id: file.id,
+        storagePath: file.storage_path,
+      }),
+  );
   const savePicture = async (file: File) => {
     const validationError = validateReferencePaperImage(file);
     if (validationError) {
@@ -259,23 +311,19 @@ export function ReferenceNoteEditor({
       const paperNoteFile = makeReferencePaperNoteFile(
         file,
         link.reference_id,
-        mode === "pen" ? "handwriting" : "upload",
+        "upload",
       );
-      await replaceReferencePaperFile(
-        () =>
-          dataProvider.uploadEntityFile({
-            targetType: "reference",
-            targetId: link.reference_id,
-            file: paperNoteFile,
-            visibility: "shared",
-          }),
-        paperFile
-          ? () =>
-              dataProvider.deleteEntityFile({
-                id: paperFile.id,
-                storagePath: paperFile.storage_path,
-              })
-          : async () => {},
+      await replaceReferencePaperFiles(
+        [
+          () =>
+            dataProvider.uploadEntityFile({
+              targetType: "reference",
+              targetId: link.reference_id,
+              file: paperNoteFile,
+              visibility: "private",
+            }),
+        ],
+        removePrevious,
         (uploaded) =>
           dataProvider.deleteEntityFile({
             id: uploaded.id,
@@ -296,7 +344,6 @@ export function ReferenceNoteEditor({
       setIsSaving(false);
     }
   };
-
   const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -313,7 +360,6 @@ export function ReferenceNoteEditor({
     }
     void savePicture(file);
   };
-
   const makePendingSmaller = async () => {
     if (!pendingLargeFile) return;
     setIsSaving(true);
@@ -330,15 +376,15 @@ export function ReferenceNoteEditor({
       setIsSaving(false);
     }
   };
-
   const deletePicture = async () => {
-    if (!paperFile) return;
+    if (paperFiles.length === 0) return;
     setIsSaving(true);
     try {
-      await dataProvider.deleteEntityFile({
-        id: paperFile.id,
-        storagePath: paperFile.storage_path,
-      });
+      for (const file of paperFiles)
+        await dataProvider.deleteEntityFile({
+          id: file.id,
+          storagePath: file.storage_path,
+        });
       await refetchPaperFiles();
       finishSave();
     } catch (error) {
@@ -353,69 +399,210 @@ export function ReferenceNoteEditor({
     }
   };
 
-  const pointForEvent = (event: PointerEvent<HTMLCanvasElement>): Point => {
+  const ensurePage = (pageIndex: number) => {
+    if (pageIndex < pagesRef.current.length) return true;
+    if (pageIndex >= MAX_PEN_PAGES) {
+      setStatus("You have reached the 20-page limit.");
+      return false;
+    }
+    setPages((current) => {
+      const next = [...current];
+      while (next.length <= pageIndex && next.length < MAX_PEN_PAGES)
+        next.push(emptyPage());
+      return next;
+    });
+    setStatus(`Page ${pageIndex + 1} is ready below · keep writing`);
+    window.setTimeout(
+      () =>
+        canvasRefs.current[pageIndex]?.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        }),
+      0,
+    );
+    return true;
+  };
+  const appendContinuousPoints = (
+    segments: Point[][],
+    colourToUse: PenColour,
+    thicknessToUse: PenThickness,
+  ) => {
+    setPages((current) => {
+      const next = current.map((page) => ({
+        ...page,
+        strokes: page.strokes.map((stroke) => ({
+          ...stroke,
+          points: [...stroke.points],
+        })),
+      }));
+      segments.forEach((points, pageIndex) => {
+        if (points.length === 0 || pageIndex >= MAX_PEN_PAGES) return;
+        while (next.length <= pageIndex) next.push(emptyPage());
+        const strokes = next[pageIndex].strokes;
+        const last = strokes.at(-1);
+        if (
+          last &&
+          last.colour === colourToUse &&
+          last.thickness === thicknessToUse
+        )
+          strokes[strokes.length - 1] = {
+            ...last,
+            points: [...last.points, ...points],
+          };
+        else
+          strokes.push({
+            colour: colourToUse,
+            thickness: thicknessToUse,
+            points: [...points],
+          });
+      });
+      return next;
+    });
+  };
+  const beginStroke = (
+    pageIndex: number,
+    event: PointerEvent<HTMLCanvasElement>,
+  ) => {
+    if (
+      !event.isPrimary ||
+      activePointerRef.current ||
+      event.pointerType === "touch"
+    )
+      return;
+    event.preventDefault();
+    const pageHeight = event.currentTarget.clientHeight || 420;
     const rect = event.currentTarget.getBoundingClientRect();
-    return {
+    const point = {
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
       pressure: event.pressure || 0.5,
     };
+    activePointerRef.current = {
+      pointerId: event.pointerId,
+      last: { ...point, y: pageIndex * pageHeight + point.y },
+      pageHeight,
+      colour,
+      thickness,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic pen events in tests do not have a browser pointer to capture.
+    }
+    appendContinuousPoints([[point]], colour, thickness);
+    if (point.y >= pageHeight - PEN_PAGE_MARGIN) ensurePage(pageIndex + 1);
   };
-  const beginStroke = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (!event.isPrimary || activePointerRef.current !== null) return;
-    if (
-      event.pointerType === "touch" &&
-      (event.width > 40 || event.height > 40)
-    )
-      return;
-    activePointerRef.current = event.pointerId;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setStrokes((current) => [
-      ...current,
-      { colour, thickness, points: [pointForEvent(event)] },
-    ]);
-  };
-  const continueStroke = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (activePointerRef.current !== event.pointerId) return;
-    const point = pointForEvent(event);
-    setStrokes((current) => {
-      const next = [...current];
-      const last = next.at(-1);
-      if (last)
-        next[next.length - 1] = { ...last, points: [...last.points, point] };
-      return next;
-    });
+  const continueStroke = (
+    pageIndex: number,
+    event: PointerEvent<HTMLCanvasElement>,
+  ) => {
+    const active = activePointerRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const rawY = event.clientY - rect.top;
+    const crossedPage = Math.max(
+      0,
+      pageIndex + Math.floor(rawY / active.pageHeight),
+    );
+    if (!ensurePage(crossedPage)) return;
+    const nextPoint = {
+      x: event.clientX - rect.left,
+      y:
+        crossedPage * active.pageHeight +
+        (((rawY % active.pageHeight) + active.pageHeight) % active.pageHeight),
+      pressure: event.pressure || 0.5,
+    };
+    appendContinuousPoints(
+      splitStrokeAcrossPages([active.last, nextPoint], active.pageHeight),
+      active.colour,
+      active.thickness,
+    );
+    active.last = nextPoint;
+    if (nextPoint.y % active.pageHeight >= active.pageHeight - PEN_PAGE_MARGIN)
+      ensurePage(Math.floor(nextPoint.y / active.pageHeight) + 1);
   };
   const endStroke = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (activePointerRef.current !== event.pointerId) return;
+    if (activePointerRef.current?.pointerId !== event.pointerId) return;
     activePointerRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
   };
-
-  const undo = () => setStrokes((current) => current.slice(0, -1));
+  const undo = () =>
+    setPages((current) =>
+      current.map((page, index) =>
+        index === activePage
+          ? { ...page, strokes: page.strokes.slice(0, -1) }
+          : page,
+      ),
+    );
   const clear = () => {
-    backgroundImageRef.current = null;
-    setHasBackground(false);
-    setStrokes([]);
-  };
-  const savePenPicture = async () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/png"),
+    if (activePage === 0) backgroundImageRef.current = null;
+    setPages((current) =>
+      current.map((page, index) => (index === activePage ? emptyPage() : page)),
     );
-    if (!blob) {
-      notify("We could not save this picture. Try again.", { type: "error" });
-      return;
+  };
+  const savePenPictures = async () => {
+    const currentPages = pagesRef.current;
+    const uploads: Array<
+      () => Promise<Awaited<ReturnType<CrmDataProvider["uploadEntityFile"]>>>
+    > = [];
+    const pageNumbers: number[] = [];
+    for (let index = 0; index < currentPages.length; index += 1) {
+      const page = currentPages[index];
+      if (!hasPenInk(page.strokes) && !page.hasBackground) continue;
+      const canvas = canvasRefs.current[index];
+      if (!canvas) continue;
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
+      if (!blob) {
+        notify("We could not save this picture. Try again.", { type: "error" });
+        return;
+      }
+      const file = makeReferencePaperNoteFile(
+        new File([blob], `handwriting-${link.id}-${Date.now()}.png`, {
+          type: "image/png",
+        }),
+        link.reference_id,
+        "handwriting",
+        index + 1,
+      );
+      pageNumbers.push(index + 1);
+      uploads.push(() =>
+        dataProvider.uploadEntityFile({
+          targetType: "reference",
+          targetId: link.reference_id,
+          file,
+          visibility: "private",
+        }),
+      );
     }
-    await savePicture(
-      new File([blob], `handwriting-${link.id}-${Date.now()}.png`, {
-        type: "image/png",
-      }),
-    );
+    if (uploads.length === 0) return;
+    setIsSaving(true);
+    try {
+      await replaceReferencePaperFiles(uploads, removePrevious, (uploaded) =>
+        dataProvider.deleteEntityFile({
+          id: uploaded.id,
+          storagePath: uploaded.storage_path,
+        }),
+      );
+      await refetchPaperFiles();
+      finishSave();
+      setStatus(
+        `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
+      );
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "We could not save these pictures. Try again.",
+        { type: "error" },
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
-
   const cancel = () => {
     noteDirty.current = false;
     setPendingLargeFile(null);
@@ -450,7 +637,7 @@ export function ReferenceNoteEditor({
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-3 px-4 pb-4 md:px-6">
-          {!link.what_they_said?.trim() && !paperFile ? (
+          {!link.what_they_said?.trim() && paperFiles.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No note yet? Tap Type, Write with pen, or Upload to add what the
               reference said.
@@ -475,11 +662,10 @@ export function ReferenceNoteEditor({
                   ? "Type"
                   : entryMode === "pen"
                     ? "Write with pen"
-                    : "Upload paper notes"}
+                    : "Upload"}
               </Button>
             ))}
           </div>
-
           {mode === "type" ? (
             <>
               <Textarea
@@ -507,34 +693,77 @@ export function ReferenceNoteEditor({
                   _: "Save note",
                 })}
               </Button>
-              {!note.trim() && link.what_they_said?.trim() ? (
-                <p className="text-xs text-muted-foreground">
-                  {translate("crm.entity360.resume.readable.noteEmpty", {
-                    _: "Write a note to save it.",
-                  })}
-                </p>
-              ) : null}
             </>
           ) : null}
-
           {mode === "pen" ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm text-muted-foreground">
-                Use an S Pen or finger. Keep your palm on the screen; it will
-                not close this box.
+                S Pen draws on the page. Finger scrolls down. Palm is ignored
+                while the pen writes.
               </p>
-              <canvas
-                ref={canvasRef}
-                aria-label="Handwriting canvas"
-                className={cn(
-                  isMobile ? "h-56" : "h-64",
-                  "w-full touch-none rounded-md border bg-white",
-                )}
-                onPointerDown={beginStroke}
-                onPointerMove={continueStroke}
-                onPointerUp={endStroke}
-                onPointerCancel={endStroke}
-              />
+              <p className="text-sm text-muted-foreground">
+                Keep writing: pages appear automatically
+              </p>
+              <div
+                className="flex flex-wrap gap-2"
+                aria-label="Page navigation"
+              >
+                <span className="flex min-h-10 items-center text-sm font-medium">
+                  Page {activePage + 1} of {pages.length}
+                </span>
+                {pages.map((_, index) => (
+                  <Button
+                    key={index}
+                    type="button"
+                    variant={activePage === index ? "default" : "outline"}
+                    aria-label={`Page ${index + 1}`}
+                    aria-pressed={activePage === index}
+                    className="min-h-10"
+                    onClick={() => {
+                      setActivePage(index);
+                      canvasRefs.current[index]?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "nearest",
+                      });
+                    }}
+                  >
+                    Page {index + 1}
+                  </Button>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-10"
+                  disabled={pages.length >= MAX_PEN_PAGES}
+                  onClick={() => ensurePage(pages.length)}
+                >
+                  Add page
+                </Button>
+              </div>
+              <div className="flex flex-col gap-3">
+                {pages.map((_, pageIndex) => (
+                  <canvas
+                    key={pageIndex}
+                    ref={(canvas) => {
+                      canvasRefs.current[pageIndex] = canvas;
+                    }}
+                    aria-label={
+                      pageIndex === 0
+                        ? "Handwriting canvas"
+                        : `Handwriting canvas Page ${pageIndex + 1}`
+                    }
+                    className={cn(
+                      "h-[26rem] w-full touch-pan-y rounded-md border bg-white",
+                      activePage === pageIndex && "ring-2 ring-primary/40",
+                    )}
+                    onPointerDown={(event) => beginStroke(pageIndex, event)}
+                    onPointerMove={(event) => continueStroke(pageIndex, event)}
+                    onPointerUp={endStroke}
+                    onPointerCancel={endStroke}
+                    onPointerEnter={() => setActivePage(pageIndex)}
+                  />
+                ))}
+              </div>
               <div className="flex flex-wrap gap-2" aria-label="Pen colour">
                 {PEN_COLOURS.map((option) => (
                   <Button
@@ -563,40 +792,39 @@ export function ReferenceNoteEditor({
                   </Button>
                 ))}
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11 whitespace-normal text-center"
-                  disabled={strokes.length === 0}
+                  className="min-h-11"
+                  disabled={pages[activePage]?.strokes.length === 0}
                   onClick={undo}
                 >
-                  <RotateCcw aria-hidden="true" />
-                  Undo
+                  <RotateCcw aria-hidden="true" /> Undo
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11 whitespace-normal text-center"
-                  disabled={strokes.length === 0 && !hasBackground}
+                  className="min-h-11"
+                  disabled={
+                    pages[activePage]?.strokes.length === 0 &&
+                    !pages[activePage]?.hasBackground
+                  }
                   onClick={clear}
                 >
-                  <Eraser aria-hidden="true" />
-                  Clear
+                  <Eraser aria-hidden="true" /> Clear
                 </Button>
                 <Button
                   type="button"
-                  className="min-h-11 whitespace-normal text-center"
+                  className="min-h-11 sm:col-span-2"
                   disabled={isSaving}
-                  onClick={() => void savePenPicture()}
+                  onClick={() => void savePenPictures()}
                 >
-                  <PenLine aria-hidden="true" />
-                  Save picture
+                  <PenLine aria-hidden="true" /> Save picture(s)
                 </Button>
               </div>
             </div>
           ) : null}
-
           {mode === "upload" ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm text-muted-foreground">
@@ -615,8 +843,7 @@ export function ReferenceNoteEditor({
                       ?.click()
                   }
                 >
-                  <Upload aria-hidden="true" />
-                  Files
+                  <Upload aria-hidden="true" /> Files
                 </Button>
                 <Button
                   type="button"
@@ -629,8 +856,7 @@ export function ReferenceNoteEditor({
                       ?.click()
                   }
                 >
-                  <PenLine aria-hidden="true" />
-                  Camera
+                  <PenLine aria-hidden="true" /> Camera
                 </Button>
               </div>
               <input
@@ -663,7 +889,6 @@ export function ReferenceNoteEditor({
               ) : null}
             </div>
           ) : null}
-
           <Button
             type="button"
             variant="ghost"
@@ -672,17 +897,35 @@ export function ReferenceNoteEditor({
           >
             Cancel
           </Button>
-
-          {paperFile && paperUrl ? (
+          {paperFiles.length > 0 ? (
             <div className="rounded-md border p-3">
-              <p className="mb-2 text-sm font-medium">Saved picture</p>
-              <img
-                src={paperUrl}
-                alt="Saved paper note"
-                className="max-h-48 w-full rounded object-contain"
-              />
+              <p className="mb-2 text-sm font-medium">Saved note pictures</p>
+              <div className="flex flex-col gap-3">
+                {paperFiles.map((file, index) =>
+                  paperUrls[String(file.id)] ? (
+                    <figure key={file.id} className="rounded border p-2">
+                      <figcaption className="mb-1 text-sm font-medium">
+                        Page {index + 1}
+                      </figcaption>
+                      <img
+                        src={paperUrls[String(file.id)]}
+                        alt={`Saved paper note Page ${index + 1}`}
+                        className="max-h-48 w-full rounded object-contain"
+                      />
+                      <a
+                        href={paperUrls[String(file.id)]}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+                      >
+                        Show as picture
+                      </a>
+                    </figure>
+                  ) : null,
+                )}
+              </div>
               <div className="mt-3 flex flex-wrap gap-2">
-                {isReferenceHandwritingFile(paperFile) ? (
+                {paperFile && isReferenceHandwritingFile(paperFile) ? (
                   <Button
                     type="button"
                     variant="outline"

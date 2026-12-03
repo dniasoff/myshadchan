@@ -1,5 +1,5 @@
 import { useDataProvider, useGetList } from "ra-core";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { CrmDataProvider } from "../providers/types";
 import type { EntityFileSummary, ReferenceLinkSummary } from "../types";
@@ -36,25 +36,43 @@ export function isReferenceHandwritingFile(file: EntityFileSummary): boolean {
 export function selectReferencePaperNoteFile(
   files: readonly EntityFileSummary[],
 ): EntityFileSummary | null {
-  return (
-    files.filter(isReferencePaperNoteFile).sort((left, right) => {
-      const createdAt = right.created_at.localeCompare(left.created_at);
-      return createdAt || Number(right.id) - Number(left.id);
-    })[0] ?? null
-  );
+  return selectReferencePaperNoteFiles(files)[0] ?? null;
+}
+
+function pageNumber(file: EntityFileSummary): number | null {
+  const match = file.file_name.match(/-page-(\d+)(?:\.[^.]+)?$/iu);
+  return match ? Number(match[1]) : null;
+}
+
+export function selectReferencePaperNoteFiles(
+  files: readonly EntityFileSummary[],
+): EntityFileSummary[] {
+  return files.filter(isReferencePaperNoteFile).sort((left, right) => {
+    const leftPage = pageNumber(left);
+    const rightPage = pageNumber(right);
+    if (leftPage !== null && rightPage !== null)
+      return leftPage - rightPage || Number(left.id) - Number(right.id);
+    if (leftPage !== null) return -1;
+    if (rightPage !== null) return 1;
+    const createdAt = right.created_at.localeCompare(left.created_at);
+    return createdAt || Number(right.id) - Number(left.id);
+  });
 }
 
 export function makeReferencePaperNoteFile(
   file: File,
   referenceId: string | number,
   kind: "upload" | "handwriting" = "upload",
+  page?: number,
 ): File {
   const extension =
     file.name.match(/\.(jpe?g|png)$/iu)?.[0].toLowerCase() ??
     (file.type === "image/png" ? ".png" : ".jpg");
   return new File(
     [file],
-    `${REFERENCE_PAPER_NOTE_FILE_PREFIX}${kind}-${referenceId}-${Date.now()}${extension}`,
+    `${REFERENCE_PAPER_NOTE_FILE_PREFIX}${kind}-${referenceId}-${Date.now()}${
+      page === undefined ? "" : `-page-${page}`
+    }${extension}`,
     { type: file.type },
   );
 }
@@ -65,6 +83,8 @@ export function useReferencePaperNote(
 ): {
   paperFile: EntityFileSummary | null;
   paperUrl: string | null;
+  paperFiles: EntityFileSummary[];
+  paperUrls: Record<string, string>;
   refetchPaperFiles: () => Promise<unknown>;
 } {
   const dataProvider = useDataProvider<CrmDataProvider>();
@@ -78,31 +98,52 @@ export function useReferencePaperNote(
       },
       { enabled },
     );
-  const paperFile = selectReferencePaperNoteFile(paperFiles);
+  const selectedPaperFiles = useMemo(
+    () => selectReferencePaperNoteFiles(paperFiles),
+    [paperFiles],
+  );
+  const paperFile = selectedPaperFiles[0] ?? null;
   const [paperUrl, setPaperUrl] = useState<string | null>(null);
+  const [paperUrls, setPaperUrls] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
-    if (!enabled || !paperFile) {
+    if (!enabled || selectedPaperFiles.length === 0) {
       setPaperUrl(null);
+      setPaperUrls({});
       return;
     }
-    void dataProvider
-      .signEntityFileUrl({
-        storagePath: paperFile.storage_path,
-        fileName: paperFile.file_name,
-        inline: true,
-      })
-      .then((url) => {
-        if (active) setPaperUrl(url);
-      })
-      .catch(() => {
-        if (active) setPaperUrl(null);
-      });
+    void Promise.all(
+      selectedPaperFiles.map(async (file) => {
+        try {
+          const url = await dataProvider.signEntityFileUrl({
+            storagePath: file.storage_path,
+            fileName: file.file_name,
+            inline: true,
+          });
+          return [String(file.id), url] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((signed) => {
+      if (!active) return;
+      const next = Object.fromEntries(
+        signed.filter(Boolean) as [string, string][],
+      );
+      setPaperUrls(next);
+      setPaperUrl(paperFile ? (next[String(paperFile.id)] ?? null) : null);
+    });
     return () => {
       active = false;
     };
-  }, [dataProvider, enabled, paperFile]);
+  }, [dataProvider, enabled, paperFile, selectedPaperFiles]);
 
-  return { paperFile, paperUrl, refetchPaperFiles };
+  return {
+    paperFile,
+    paperUrl,
+    paperFiles: selectedPaperFiles,
+    paperUrls,
+    refetchPaperFiles,
+  };
 }

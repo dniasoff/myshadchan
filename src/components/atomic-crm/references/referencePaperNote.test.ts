@@ -5,6 +5,7 @@ import {
   isReferencePaperNoteFile,
   makeReferencePaperNoteFile,
   selectReferencePaperNoteFile,
+  selectReferencePaperNoteFiles,
 } from "./referencePaperNote";
 
 const file = (overrides: Partial<EntityFileSummary>): EntityFileSummary => ({
@@ -53,5 +54,21 @@ describe("reference paper note file selection", () => {
 
     expect(upload.name).toMatch(/^reference-paper-note-upload-42-\d+\.jpg$/u);
     expect(upload.type).toBe("image/jpeg");
+  });
+
+  it("orders handwriting pages by their page suffix", () => {
+    const pageTwo = file({
+      id: 22,
+      file_name: "reference-paper-note-handwriting-42-9-page-2.png",
+    });
+    const pageOne = file({
+      id: 21,
+      file_name: "reference-paper-note-handwriting-42-9-page-1.png",
+    });
+
+    expect(selectReferencePaperNoteFiles([pageTwo, pageOne])).toEqual([
+      pageOne,
+      pageTwo,
+    ]);
   });
 });
