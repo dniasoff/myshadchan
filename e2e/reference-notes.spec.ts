@@ -286,7 +286,11 @@ test("every reference call opens one picture-only Notes box", async ({
   await secondCanvas.dispatchEvent("pointerup", secondPenEvent);
   // The first pen stroke crossed Page 1's edge and created Page 2. Keep the
   // second page non-blank so save/order and edit-hydration cover two pages.
-  await page.getByRole("button", { name: "Save picture(s)" }).click();
+  const savePicturesButton = page.getByRole("button", {
+    name: "Save picture(s)",
+  });
+  await expect(savePicturesButton).toBeEnabled();
+  await savePicturesButton.click();
   await expect(page.getByRole("status")).toContainText("Saved pages 1, 2.");
   await page.getByRole("button", { name: "Cancel" }).click();
   await page
@@ -295,7 +299,8 @@ test("every reference call opens one picture-only Notes box", async ({
   await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(page.getByRole("button", { name: "Page 2" })).toBeVisible();
-  await page.getByRole("button", { name: "Save picture(s)" }).click();
+  await expect(savePicturesButton).toBeEnabled();
+  await savePicturesButton.click();
   await expect(page.getByRole("status")).toContainText("Saved pages 1, 2.");
 
   await page.getByRole("tab", { name: "Upload paper notes" }).click();
