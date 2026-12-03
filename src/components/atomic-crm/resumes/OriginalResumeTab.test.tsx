@@ -224,13 +224,6 @@ describe("OriginalResumeTab WhatsApp picture handling", () => {
           "This picture is added to Photo automatically when you file it and kept in Files too.",
         ),
       )
-      .not.toBeInTheDocument();
-    await expect
-      .element(
-        screen.getByText(
-          "This picture is added to Photo automatically when you file it and kept in Files too.",
-        ),
-      )
       .toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Try again" }),
