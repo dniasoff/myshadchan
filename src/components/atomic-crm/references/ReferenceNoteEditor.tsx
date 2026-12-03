@@ -664,7 +664,7 @@ export function ReferenceNoteEditor({
                   ? "Type"
                   : entryMode === "pen"
                     ? "Write with pen"
-                    : "Upload"}
+                    : "Upload paper notes"}
               </Button>
             ))}
           </div>
@@ -695,6 +695,13 @@ export function ReferenceNoteEditor({
                   _: "Save note",
                 })}
               </Button>
+              {!note.trim() && link.what_they_said?.trim() ? (
+                <p className="text-xs text-muted-foreground">
+                  {translate("crm.entity360.resume.readable.noteEmpty", {
+                    _: "Write a note to save it.",
+                  })}
+                </p>
+              ) : null}
             </>
           ) : null}
           {mode === "pen" ? (

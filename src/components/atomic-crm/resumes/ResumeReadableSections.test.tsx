@@ -1370,7 +1370,7 @@ describe("ResumeReadableSections", () => {
       .element(screen.getByLabelText("Handwriting canvas"))
       .toBeVisible();
     await expect
-      .element(screen.getByRole("button", { name: "Save picture" }))
+      .element(screen.getByRole("button", { name: "Save picture(s)" }))
       .toBeVisible();
 
     await screen.getByRole("tab", { name: "Upload paper notes" }).click();
