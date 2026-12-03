@@ -322,7 +322,10 @@ export function ReferenceNoteEditor({
               targetType: "reference",
               targetId: link.reference_id,
               file: paperNoteFile,
-              visibility: "private_parent",
+              // Reference files live in the private storage bucket. The
+              // existing entity_files constraint only permits shared row
+              // visibility for reference targets.
+              visibility: "shared",
             }),
         ],
         removePrevious,
@@ -576,7 +579,10 @@ export function ReferenceNoteEditor({
           targetType: "reference",
           targetId: link.reference_id,
           file,
-          visibility: "private_parent",
+          // Reference files live in the private storage bucket. The
+          // existing entity_files constraint only permits shared row
+          // visibility for reference targets.
+          visibility: "shared",
         }),
       );
     }
