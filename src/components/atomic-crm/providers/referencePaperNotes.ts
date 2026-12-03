@@ -31,27 +31,81 @@ export function validateReferencePaperImage(file: File): string | null {
 }
 
 /**
- * Upload the replacement before removing the old paper note, but clean up the
- * replacement if the old row/object cannot be removed.
+ * Upload the replacement before removing the old paper note. Cleanup is best
+ * effort: once the replacement exists, it is the authoritative copy and must
+ * not be rolled back because an old row/object could not be removed.
  */
 export async function replaceReferencePaperFile(
   upload: () => Promise<EntityFile>,
   removePrevious: () => Promise<void>,
-  rollbackUpload: (uploaded: EntityFile) => Promise<void>,
+  _rollbackUpload: (uploaded: EntityFile) => Promise<void>,
 ): Promise<EntityFile> {
   const uploaded = await upload();
   try {
     await removePrevious();
+  } catch (cleanupError) {
+    console.error(
+      "Reference paper replacement cleanup failed; keeping replacement",
+      cleanupError,
+    );
+  }
+  return uploaded;
+}
+
+/**
+ * Upload a set of replacement pages before removing any previous pages. An
+ * upload-phase failure removes every new row/object created by this operation.
+ * Once all replacements exist, old-page cleanup is best effort so a later
+ * delete failure cannot erase an already-uploaded replacement page.
+ */
+export async function replaceReferencePaperFiles(
+  uploads: readonly (() => Promise<EntityFile>)[],
+  removePrevious: readonly (() => Promise<void>)[],
+  rollbackUpload: (uploaded: EntityFile) => Promise<void>,
+): Promise<EntityFile[]> {
+  const uploaded: EntityFile[] = [];
+  try {
+    for (const upload of uploads) uploaded.push(await upload());
   } catch (error) {
-    try {
-      await rollbackUpload(uploaded);
-    } catch (rollbackError) {
-      console.error(
-        "Reference paper replacement rollback failed",
-        rollbackError,
-      );
+    for (const file of uploaded) {
+      try {
+        await rollbackUpload(file);
+      } catch (rollbackError) {
+        console.error("Reference paper pages rollback failed", rollbackError);
+      }
     }
     throw error;
   }
+
+  // Cleanup is deliberately detached from the save result. The new batch is
+  // authoritative as soon as every upload succeeds; waiting for sequential
+  // storage deletes makes an otherwise successful edit look like it failed.
+  void Promise.allSettled(removePrevious.map((remove) => remove())).then(
+    (results) => {
+      results.forEach((result) => {
+        if (result.status === "rejected")
+          console.error(
+            "Reference paper pages cleanup failed; keeping replacements",
+            result.reason,
+          );
+      });
+    },
+  );
   return uploaded;
+}
+
+/** Delete every page in a paper-note batch set, reporting any partial failure. */
+export async function deleteReferencePaperFiles(
+  files: readonly Pick<EntityFile, "id" | "storage_path">[],
+  remove: (file: Pick<EntityFile, "id" | "storage_path">) => Promise<void>,
+): Promise<void> {
+  const results = await Promise.allSettled(files.map((file) => remove(file)));
+  const failures = results.filter((result) => result.status === "rejected");
+  if (failures.length > 0) {
+    throw new Error(
+      failures.length === 1
+        ? "We could not delete this picture. Some saved pages remain. Try again."
+        : `We could not delete ${failures.length} saved pictures. Some pages remain. Try again.`,
+    );
+  }
 }

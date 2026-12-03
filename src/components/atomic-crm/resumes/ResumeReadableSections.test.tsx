@@ -1370,7 +1370,7 @@ describe("ResumeReadableSections", () => {
       .element(screen.getByLabelText("Handwriting canvas"))
       .toBeVisible();
     await expect
-      .element(screen.getByRole("button", { name: "Save picture" }))
+      .element(screen.getByRole("button", { name: "Save picture(s)" }))
       .toBeVisible();
 
     await screen.getByRole("tab", { name: "Upload paper notes" }).click();
@@ -1531,7 +1531,7 @@ describe("ResumeReadableSections", () => {
     });
     await noteButton.click();
     await expect.poll(() => createReference.mock.calls.length).toBe(1);
-    await noteButton.click();
+    await noteButton.click({ force: true });
 
     await expect
       .element(screen.getByRole("textbox", { name: "What Retry Gold said" }))

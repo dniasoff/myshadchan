@@ -908,6 +908,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/references/penPages.ts",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/references/index.ts",
           "type": "registry:component"
         },
