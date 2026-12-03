@@ -320,7 +320,7 @@ export function ReferenceNoteEditor({
               targetType: "reference",
               targetId: link.reference_id,
               file: paperNoteFile,
-              visibility: "private",
+              visibility: "private_parent",
             }),
         ],
         removePrevious,
@@ -574,7 +574,7 @@ export function ReferenceNoteEditor({
           targetType: "reference",
           targetId: link.reference_id,
           file,
-          visibility: "private",
+          visibility: "private_parent",
         }),
       );
     }
