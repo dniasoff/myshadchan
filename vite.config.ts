@@ -28,6 +28,8 @@ function versionJsonPlugin(): Plugin {
   };
 }
 
+const buildCommitSha = process.env.VERCEL_GIT_COMMIT_SHA ?? "";
+
 // https://vitejs.dev/config/
 export default defineConfig({
   /**
@@ -160,6 +162,7 @@ export default defineConfig({
           "import.meta.env.VITE_IS_DEMO": JSON.stringify(
             process.env.VITE_IS_DEMO,
           ),
+          __BUILD_COMMIT_SHA__: JSON.stringify(buildCommitSha),
           "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(
             process.env.VITE_SUPABASE_URL,
           ),
@@ -211,7 +214,11 @@ export default defineConfig({
             process.env.VITE_OUTBOUND_EMAIL_REPLY_TO,
           ),
         }
-      : undefined,
+      : {
+          // Keep the build identity available even in non-production Vite
+          // modes when a caller supplies VERCEL_GIT_COMMIT_SHA explicitly.
+          __BUILD_COMMIT_SHA__: JSON.stringify(buildCommitSha),
+        },
   base: "./",
   esbuild: {
     keepNames: true,

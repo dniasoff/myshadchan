@@ -1,0 +1,30 @@
+import { test, expect, APP_URL } from "./fixtures";
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+test("shows the update bar when version.json reports a newer build", async ({
+  page,
+  createMember,
+  signIn,
+}) => {
+  const member = await createMember({
+    first_name: "Version",
+    last_name: "Check",
+    email: `app-update-${Date.now()}@example.com`,
+  });
+
+  await page.route("**/version.json*", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ commitSha: "e2e-remote-build" }),
+    });
+  });
+
+  await signIn(page, member.email!);
+  await page.goto(`${APP_URL}/#/settings`);
+
+  await expect(
+    page.getByText("A new version is ready. Tap to update"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update" })).toBeVisible();
+});

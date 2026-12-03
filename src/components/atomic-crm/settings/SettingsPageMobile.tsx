@@ -26,6 +26,7 @@ import { ProfileSection } from "./ProfileSection";
 import { SectionLabel } from "./SectionLabel";
 import { ShadchanListingSection } from "./ShadchanListingSection";
 import { SingleListingSection } from "./SingleListingSection";
+import { AppVersion } from "../update/AppVersion";
 
 /**
  * Mobile /settings — account, family, preferences, privacy (design-artifacts
@@ -80,6 +81,7 @@ export const SettingsPageMobile = () => {
           <ConnectionSection />
           <ShadchanListingSection />
           <PrivacySection />
+          <AppVersion />
           <BillingSection />
         </div>
 

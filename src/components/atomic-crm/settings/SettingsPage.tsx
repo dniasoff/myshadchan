@@ -25,6 +25,7 @@ import { ProfileSection } from "./ProfileSection";
 import { SectionLabel } from "./SectionLabel";
 import { ShadchanListingSection } from "./ShadchanListingSection";
 import { SingleListingSection } from "./SingleListingSection";
+import { AppVersion } from "../update/AppVersion";
 
 /**
  * Desktop /settings — the sidebar/TopBar "Settings" destination. Mirrors the
@@ -78,6 +79,7 @@ export const SettingsPage = () => {
           <ConnectionSection />
           <ShadchanListingSection />
           <PrivacySection />
+          <AppVersion />
           <div>
             <SectionLabel>
               {translate("crm.billing.eyebrow", { _: "AI features" })}

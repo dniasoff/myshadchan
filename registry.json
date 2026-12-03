@@ -36,6 +36,18 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/atomic-crm/update/appVersion.ts",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/update/AppVersion.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/atomic-crm/update/AppUpdateBar.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/atomic-crm/tour/useTour.ts",
           "type": "registry:component"
         },
