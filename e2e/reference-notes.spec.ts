@@ -285,7 +285,7 @@ test("every reference call opens one picture-only Notes box", async ({
   await secondCanvas.dispatchEvent("pointerdown", secondPenEvent);
   await secondCanvas.dispatchEvent("pointerup", secondPenEvent);
   await page.getByRole("button", { name: "Save picture(s)" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved page 1, 2.");
+  await expect(page.getByRole("status")).toContainText("Saved pages 1, 2.");
 
   await page.getByRole("tab", { name: "Upload paper notes" }).click();
   await expect(page.getByRole("button", { name: "Files" })).toBeVisible();
