@@ -23,11 +23,14 @@ const file = (overrides: Partial<EntityFileSummary>): EntityFileSummary => ({
   ...overrides,
 });
 
+const OLD_BATCH = "1767225600000";
+const NEW_BATCH = "1767312000000";
+
 describe("reference paper note file selection", () => {
   it("ignores a newer ordinary image when selecting the saved paper note", () => {
     const paper = file({
       id: 10,
-      file_name: "reference-paper-note-upload-42-1.png",
+      file_name: `reference-paper-note-upload-42-${NEW_BATCH}.png`,
       created_at: "2026-11-29T21:30:01.000Z",
     });
     const ordinary = file({
@@ -60,11 +63,11 @@ describe("reference paper note file selection", () => {
   it("orders handwriting pages by their page suffix", () => {
     const pageTwo = file({
       id: 22,
-      file_name: "reference-paper-note-handwriting-42-9-page-2.png",
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-2.png`,
     });
     const pageOne = file({
       id: 21,
-      file_name: "reference-paper-note-handwriting-42-9-page-1.png",
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-1.png`,
     });
 
     expect(selectReferencePaperNoteFiles([pageTwo, pageOne])).toEqual([
@@ -76,11 +79,11 @@ describe("reference paper note file selection", () => {
   it("keeps a cleared middle page as a gap during hydration", () => {
     const pageOne = file({
       id: 21,
-      file_name: "reference-paper-note-handwriting-42-9-page-1.png",
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-1.png`,
     });
     const pageThree = file({
       id: 23,
-      file_name: "reference-paper-note-handwriting-42-9-page-3.png",
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-3.png`,
     });
 
     expect(selectReferencePaperNotePageSlots([pageThree, pageOne])).toEqual([
@@ -92,36 +95,68 @@ describe("reference paper note file selection", () => {
 
   it("bounds untrusted page suffixes without allocating huge slot arrays", () => {
     const hugePage = file({
-      file_name:
-        "reference-paper-note-handwriting-42-9-page-999999999999999999999999.png",
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-999999999999999999999999.png`,
     });
     const infinityPage = file({
       id: 2,
-      file_name: "reference-paper-note-handwriting-42-9-page-Infinity.png",
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-Infinity.png`,
     });
 
-    expect(selectReferencePaperNotePageSlots([hugePage])).toEqual([hugePage]);
-    expect(selectReferencePaperNotePageSlots([infinityPage])).toEqual([
-      infinityPage,
+    expect(selectReferencePaperNotePageSlots([hugePage])).toEqual([]);
+    expect(selectReferencePaperNotePageSlots([infinityPage])).toEqual([]);
+  });
+
+  it("ignores malformed page suffixes without shifting valid pages", () => {
+    const pageOne = file({
+      id: 21,
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-1.png`,
+    });
+    const invalidPage = file({
+      id: 22,
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-999999999999999999999999.png`,
+    });
+
+    expect(selectReferencePaperNotePageSlots([invalidPage, pageOne])).toEqual([
+      pageOne,
     ]);
+  });
+
+  it("ignores a batch with an oversized or Infinity timestamp", () => {
+    const realPage = file({
+      id: 3,
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-1.png`,
+    });
+    const oversized = file({
+      file_name:
+        "reference-paper-note-handwriting-42-999999999999999999999999-page-1.png",
+    });
+    const infinity = file({
+      id: 2,
+      file_name: "reference-paper-note-handwriting-42-Infinity-page-1.png",
+    });
+
+    expect(
+      selectReferencePaperNoteFiles([realPage, oversized, infinity]),
+    ).toEqual([realPage]);
+    expect(selectReferencePaperNoteFiles([oversized, infinity])).toEqual([]);
   });
 
   it("treats the newest replacement batch as authoritative if old pages remain", () => {
     const oldPageOne = file({
       id: 21,
-      file_name: "reference-paper-note-handwriting-42-8-page-1.png",
+      file_name: `reference-paper-note-handwriting-42-${OLD_BATCH}-page-1.png`,
     });
     const oldPageTwo = file({
       id: 22,
-      file_name: "reference-paper-note-handwriting-42-8-page-2.png",
+      file_name: `reference-paper-note-handwriting-42-${OLD_BATCH}-page-2.png`,
     });
     const newPageOne = file({
       id: 31,
-      file_name: "reference-paper-note-handwriting-42-9-page-1.png",
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-1.png`,
     });
     const newPageTwo = file({
       id: 32,
-      file_name: "reference-paper-note-handwriting-42-9-page-2.png",
+      file_name: `reference-paper-note-handwriting-42-${NEW_BATCH}-page-2.png`,
     });
 
     expect(

@@ -13,6 +13,8 @@ export const REFERENCE_PAPER_NOTE_FILE_PREFIX = "reference-paper-note-";
 
 const REFERENCE_PAPER_NOTE_LEGACY_CUTOFF = "2026-11-29T21:29:33.000Z";
 const REFERENCE_PAPER_NOTE_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
+const MIN_REFERENCE_PAPER_NOTE_BATCH_TIMESTAMP = Date.UTC(2000, 0, 1);
+const MAX_REFERENCE_PAPER_NOTE_BATCH_TIMESTAMP = Date.UTC(2100, 0, 1);
 
 /**
  * PR #87 had no discriminator. At that point the Notes editor was the only
@@ -44,25 +46,43 @@ export function selectReferencePaperNoteFile(
   return selectReferencePaperNoteFiles(files)[0] ?? null;
 }
 
-export function referencePaperNotePageNumber(
-  file: EntityFileSummary,
-): number | null {
-  const match = file.file_name.match(/-page-(\d+)(?:\.[^.]+)?$/iu);
-  if (!match) return null;
+type PageSuffix =
+  { kind: "absent" } | { kind: "invalid" } | { kind: "valid"; value: number };
+
+function parseReferencePaperNotePage(file: EntityFileSummary): PageSuffix {
+  const match = file.file_name.match(/-page-([^./]+)(?:\.[^.]+)?$/iu);
+  if (!match) return { kind: "absent" };
   const page = Number(match[1]);
   return Number.isFinite(page) &&
     Number.isSafeInteger(page) &&
     page > 0 &&
     page <= MAX_PEN_PAGES
-    ? page
-    : null;
+    ? { kind: "valid", value: page }
+    : { kind: "invalid" };
 }
 
-function batchTimestamp(file: EntityFileSummary): number | null {
+export function referencePaperNotePageNumber(
+  file: EntityFileSummary,
+): number | null {
+  const parsed = parseReferencePaperNotePage(file);
+  return parsed.kind === "valid" ? parsed.value : null;
+}
+
+type BatchTimestamp =
+  { kind: "absent" } | { kind: "invalid" } | { kind: "valid"; value: number };
+
+function parseBatchTimestamp(file: EntityFileSummary): BatchTimestamp {
   const withoutExtension = file.file_name.replace(/\.[^.]+$/u, "");
   const withoutPage = withoutExtension.replace(/-page-\d+$/iu, "");
-  const match = withoutPage.match(/-(\d+)$/u);
-  return match ? Number(match[1]) : null;
+  const match = withoutPage.match(/-(\d+|Infinity)$/iu);
+  if (!match) return { kind: "absent" };
+  const timestamp = Number(match[1]);
+  return Number.isFinite(timestamp) &&
+    Number.isSafeInteger(timestamp) &&
+    timestamp >= MIN_REFERENCE_PAPER_NOTE_BATCH_TIMESTAMP &&
+    timestamp <= MAX_REFERENCE_PAPER_NOTE_BATCH_TIMESTAMP
+    ? { kind: "valid", value: timestamp }
+    : { kind: "invalid" };
 }
 
 function orderReferencePaperNoteFiles(
@@ -83,19 +103,36 @@ function orderReferencePaperNoteFiles(
 export function selectReferencePaperNoteFiles(
   files: readonly EntityFileSummary[],
 ): EntityFileSummary[] {
-  const selected = files.filter(isReferencePaperNoteFile);
-  const batches = selected
-    .map((file) => batchTimestamp(file))
-    .filter((timestamp): timestamp is number => timestamp !== null);
+  const selected = files.filter(
+    (file) =>
+      isReferencePaperNoteFile(file) &&
+      parseReferencePaperNotePage(file).kind !== "invalid",
+  );
+  const batchStates = selected.map(
+    (file) => [file, parseBatchTimestamp(file)] as const,
+  );
+  const validBatchFiles = batchStates.filter(
+    (
+      entry,
+    ): entry is readonly [
+      EntityFileSummary,
+      { kind: "valid"; value: number },
+    ] => entry[1].kind === "valid",
+  );
+  const batches = validBatchFiles.map(([, batch]) => batch.value);
   if (batches.length > 0) {
     const latestBatch = Math.max(...batches);
-    const latestFiles = selected.filter(
-      (file) => batchTimestamp(file) === latestBatch,
+    const latestFiles = validBatchFiles.filter(
+      ([, batch]) => batch.value === latestBatch,
     );
     if (latestFiles.length > 0)
-      return orderReferencePaperNoteFiles(latestFiles);
+      return orderReferencePaperNoteFiles(latestFiles.map(([file]) => file));
   }
-  return orderReferencePaperNoteFiles(selected);
+  return orderReferencePaperNoteFiles(
+    batchStates
+      .filter(([, batch]) => batch.kind === "absent")
+      .map(([file]) => file),
+  );
 }
 
 /** Return selected pages in their named slots, retaining blank page gaps. */
