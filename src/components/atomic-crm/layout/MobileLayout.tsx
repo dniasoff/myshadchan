@@ -13,6 +13,7 @@ import { TourAutostart } from "../tour/TourAutostart";
 import { DemoBanner } from "./DemoBanner";
 import { MobileContent } from "./MobileContent";
 import { MobileNavigation } from "./MobileNavigation";
+import { AppUpdateBar } from "../update/AppUpdateBar";
 
 /**
  * `OnboardingGate` wraps the whole shell (see `Layout.tsx`'s desktop
@@ -42,6 +43,7 @@ export const MobileLayout = ({ children }: { children: ReactNode }) => {
           MobileNavigation's "More" menu item opens this SAME instance. */}
       <GlobalSearchProvider>
         <DemoBanner />
+        <AppUpdateBar />
         <ErrorBoundary FallbackComponent={Error}>
           <Suspense fallback={<Skeleton className="h-12 w-12 rounded-full" />}>
             <MobileContent>{children}</MobileContent>

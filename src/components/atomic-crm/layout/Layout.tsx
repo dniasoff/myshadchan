@@ -14,6 +14,7 @@ import { DemoBanner } from "./DemoBanner";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { AnalyticsInitializer } from "../analytics/AnalyticsInitializer";
+import { AppUpdateBar } from "../update/AppUpdateBar";
 
 /**
  * Desktop app shell (foundation-plan §1): a fixed left Sidebar + a column
@@ -39,6 +40,7 @@ export const Layout = ({ children }: { children: ReactNode }) => {
       <GlobalSearchProvider>
         <div className="ql-wash min-h-screen bg-background">
           <DemoBanner />
+          <AppUpdateBar />
           <Sidebar />
           <div className="flex min-h-screen flex-col md:ps-[var(--sidebar-w)]">
             <TopBar />
