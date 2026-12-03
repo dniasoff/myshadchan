@@ -298,7 +298,7 @@ export const GuidedCallSession = ({
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
             rows={4}
-            className="field-sizing-fixed h-48 min-h-48 max-h-48 resize-none overflow-y-auto text-base md:h-56 md:min-h-56 md:max-h-56"
+            className="field-sizing-fixed h-[50dvh] min-h-64 max-h-[28rem] resize-none overflow-y-auto text-base md:h-96 md:min-h-96 md:max-h-96"
             placeholder={translate(
               "crm.references.callMode.answerPlaceholder",
               {
@@ -325,30 +325,32 @@ export const GuidedCallSession = ({
             </div>
           )}
 
-          <Button
-            type="button"
-            size="lg"
-            className={cn(
-              "min-h-[48px] w-full text-base text-primary-foreground",
-              "bg-[linear-gradient(135deg,var(--accent-grad-from),var(--accent-grad-to))]",
-              "shadow-sm shadow-[0_8px_24px_-6px_var(--glow-accent)]",
-              "transition-[transform,box-shadow] duration-[160ms] ease-[var(--ease-spring)]",
-              "hover:shadow-[0_10px_30px_-6px_var(--glow-accent-strong)]",
-              "active:scale-[0.97]",
-            )}
-            disabled={isSaving}
-            onClick={handleAdvance}
-          >
-            {isSaving
-              ? translate("crm.common.saving", { _: "Saving…" })
-              : isLastStep
-                ? translate("crm.references.callMode.wrapTitle", {
-                    _: "Finish call",
-                  })
-                : translate("crm.references.callMode.saveNext", {
-                    _: "Save and next",
-                  })}
-          </Button>
+          <div className="sticky bottom-0 z-10 -mx-4 bg-background/95 py-2 backdrop-blur">
+            <Button
+              type="button"
+              size="lg"
+              className={cn(
+                "min-h-[48px] w-full text-base text-primary-foreground",
+                "bg-[linear-gradient(135deg,var(--accent-grad-from),var(--accent-grad-to))]",
+                "shadow-sm shadow-[0_8px_24px_-6px_var(--glow-accent)]",
+                "transition-[transform,box-shadow] duration-[160ms] ease-[var(--ease-spring)]",
+                "hover:shadow-[0_10px_30px_-6px_var(--glow-accent-strong)]",
+                "active:scale-[0.97]",
+              )}
+              disabled={isSaving}
+              onClick={handleAdvance}
+            >
+              {isSaving
+                ? translate("crm.common.saving", { _: "Saving…" })
+                : isLastStep
+                  ? translate("crm.references.callMode.wrapTitle", {
+                      _: "Finish call",
+                    })
+                  : translate("crm.references.callMode.saveNext", {
+                      _: "Save and next",
+                    })}
+            </Button>
+          </div>
 
           <p className="text-xs text-center text-muted-foreground">
             {translate("crm.references.callMode.guardrail", {

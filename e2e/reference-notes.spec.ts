@@ -154,6 +154,8 @@ test("every reference call opens one picture-only Notes box", async ({
     };
     return textarea.getBoundingClientRect().height;
   });
+  expect(initialHeight).toBeGreaterThanOrEqual(0.48 * 844);
+  expect(initialHeight).toBeLessThanOrEqual(448);
   await expect(typedNote).toHaveCSS("field-sizing", "fixed");
   await expect(typedNote).toHaveCSS("overflow-y", "auto");
   await expect(typedNote).toHaveCSS("resize", "none");
@@ -211,7 +213,11 @@ test("every reference call opens one picture-only Notes box", async ({
   }
 
   await page.getByRole("tab", { name: "Write with pen" }).click();
-  await expect(page.getByLabel("Handwriting canvas")).toBeVisible();
+  const editorCanvas = page.getByLabel("Handwriting canvas");
+  await expect(editorCanvas).toBeVisible();
+  const editorCanvasBox = await editorCanvas.boundingBox();
+  expect(editorCanvasBox?.height ?? 0).toBeGreaterThanOrEqual(0.48 * 844);
+  await expect(editorCanvas).toHaveCSS("touch-action", "none");
   await expect(
     page.getByRole("button", { name: "Save picture" }),
   ).toBeVisible();
@@ -245,6 +251,29 @@ test("every reference call opens one picture-only Notes box", async ({
     page.getByText(/Nothing is read or converted to text/),
   ).toBeVisible();
 
+  // The shorter phone viewport must keep the larger note box and its Save
+  // actions usable without requiring a page-level scroll.
+  await page.getByRole("tab", { name: "Type" }).click();
+  await page.setViewportSize({ width: 390, height: 667 });
+  const shortViewportNote = page.getByRole("textbox", {
+    name: "What Mrs Devora Gold said",
+  });
+  const shortViewportNoteBox = await shortViewportNote.boundingBox();
+  expect(shortViewportNoteBox?.height ?? 0).toBeGreaterThanOrEqual(0.48 * 667);
+  expect(shortViewportNoteBox?.height ?? 0).toBeLessThanOrEqual(448);
+  await expect(page.getByRole("button", { name: "Save note" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Write with pen" }).click();
+  const shortViewportCanvas = page.getByLabel("Handwriting canvas");
+  const shortViewportCanvasBox = await shortViewportCanvas.boundingBox();
+  expect(shortViewportCanvasBox?.height ?? 0).toBeGreaterThanOrEqual(
+    0.48 * 667,
+  );
+  await expect(shortViewportCanvas).toHaveCSS("touch-action", "none");
+  await expect(
+    page.getByRole("button", { name: "Save picture" }),
+  ).toBeVisible();
+
   await page.getByRole("button", { name: "Cancel" }).click();
 
   // The phone action opens the bottom call-capture sheet. Its Notes action
@@ -264,6 +293,8 @@ test("every reference call opens one picture-only Notes box", async ({
   const callCanvas = page.getByLabel("Handwriting canvas");
   await expect(callCanvas).toBeVisible();
   await expect(callCanvas).toHaveCSS("touch-action", "none");
+  const callCanvasBox = await callCanvas.boundingBox();
+  expect(callCanvasBox?.height ?? 0).toBeGreaterThanOrEqual(0.48 * 667);
   await expect(
     page.getByRole("button", { name: "Save picture", exact: true }),
   ).toBeVisible();

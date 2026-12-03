@@ -12,7 +12,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 import type { CrmDataProvider } from "../providers/types";
@@ -132,7 +131,6 @@ export function ReferenceNoteEditor({
   onOpenChange: (open: boolean) => void;
 }): ReactElement {
   const dataProvider = useDataProvider<CrmDataProvider>();
-  const isMobile = useIsMobile();
   const notify = useNotify();
   const refresh = useRefresh();
   const translate = useTranslate();
@@ -491,22 +489,24 @@ export function ReferenceNoteEditor({
                   setNote(event.target.value);
                 }}
                 rows={5}
-                className="field-sizing-fixed h-48 min-h-48 max-h-48 resize-none overflow-y-auto text-base md:h-56 md:min-h-56 md:max-h-56"
+                className="field-sizing-fixed h-[50dvh] min-h-64 max-h-[28rem] resize-none overflow-y-auto text-base md:h-96 md:min-h-96 md:max-h-96"
               />
-              <Button
-                type="button"
-                size="lg"
-                disabled={
-                  isSaving ||
-                  (!note.trim() && Boolean(link.what_they_said?.trim()))
-                }
-                onClick={() => void saveNote()}
-                className="min-h-11 w-full"
-              >
-                {translate("crm.entity360.resume.readable.saveNote", {
-                  _: "Save note",
-                })}
-              </Button>
+              <div className="sticky bottom-0 z-10 -mx-4 bg-background/95 py-2 backdrop-blur md:-mx-6">
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={
+                    isSaving ||
+                    (!note.trim() && Boolean(link.what_they_said?.trim()))
+                  }
+                  onClick={() => void saveNote()}
+                  className="min-h-11 w-full"
+                >
+                  {translate("crm.entity360.resume.readable.saveNote", {
+                    _: "Save note",
+                  })}
+                </Button>
+              </div>
               {!note.trim() && link.what_they_said?.trim() ? (
                 <p className="text-xs text-muted-foreground">
                   {translate("crm.entity360.resume.readable.noteEmpty", {
@@ -527,7 +527,7 @@ export function ReferenceNoteEditor({
                 ref={canvasRef}
                 aria-label="Handwriting canvas"
                 className={cn(
-                  isMobile ? "h-56" : "h-64",
+                  "h-[50dvh] min-h-64 max-h-[28rem] md:h-96 md:min-h-96 md:max-h-96",
                   "w-full touch-none rounded-md border bg-white",
                 )}
                 onPointerDown={beginStroke}
@@ -563,7 +563,7 @@ export function ReferenceNoteEditor({
                   </Button>
                 ))}
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="sticky bottom-0 z-10 -mx-4 grid grid-cols-1 gap-2 bg-background/95 py-2 backdrop-blur sm:grid-cols-3 md:-mx-6">
                 <Button
                   type="button"
                   variant="outline"

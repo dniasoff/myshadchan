@@ -183,7 +183,7 @@ describe("GuidedCallSession responsive layout (AC-11)", () => {
     await expect.element(textarea).toBeVisible();
   });
 
-  it("keeps the answer textarea fixed and scrollable", async () => {
+  it("keeps the answer textarea viewport-sized and scrollable", async () => {
     const { dataProvider } = createFakeDataProvider();
     const screen = await renderWithRouter(
       "/references/1?call=123&step=1",
@@ -196,11 +196,13 @@ describe("GuidedCallSession responsive layout (AC-11)", () => {
     expect(textareaElement.className).toContain("field-sizing-fixed");
     expect(textareaElement.className).toContain("overflow-y-auto");
     expect(textareaElement.className).toContain("resize-none");
-    expect(textareaElement.className).toContain("h-48");
+    expect(textareaElement.className).toContain("h-[50dvh]");
+    expect(textareaElement.className).toContain("min-h-64");
+    expect(textareaElement.className).toContain("max-h-[28rem]");
   });
 
   it("shows the primary action button at 390px", async () => {
-    await page.viewport(390, 720);
+    await page.viewport(390, 667);
     const { dataProvider } = createFakeDataProvider();
     const screen = await renderWithRouter(
       "/references/1?call=123&step=1",
@@ -210,6 +212,10 @@ describe("GuidedCallSession responsive layout (AC-11)", () => {
 
     const saveButton = screen.getByRole("button", { name: /save and next/i });
     await expect.element(saveButton).toBeVisible();
+    const textarea = screen.getByPlaceholder("Type their answer here…");
+    const textareaHeight = (await textarea.element()).getBoundingClientRect()
+      .height;
+    expect(textareaHeight).toBeGreaterThanOrEqual(0.48 * 667);
   });
 
   it("has no horizontal overflow at 390px", async () => {

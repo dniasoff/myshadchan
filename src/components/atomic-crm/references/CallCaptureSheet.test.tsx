@@ -155,7 +155,7 @@ describe("CallCaptureSheet — falls back to the universal questions (AC 2)", ()
 });
 
 describe("CallCaptureSheet — the save path is unchanged (AC 3)", () => {
-  it("keeps the call note textarea fixed and scrollable", async () => {
+  it("keeps the call note textarea viewport-sized and scrollable", async () => {
     const { screen } = await renderCallCaptureSheet(buildLink());
 
     const textareaElement = await screen
@@ -164,7 +164,9 @@ describe("CallCaptureSheet — the save path is unchanged (AC 3)", () => {
     expect(textareaElement.className).toContain("field-sizing-fixed");
     expect(textareaElement.className).toContain("overflow-y-auto");
     expect(textareaElement.className).toContain("resize-none");
-    expect(textareaElement.className).toContain("h-48");
+    expect(textareaElement.className).toContain("h-[50dvh]");
+    expect(textareaElement.className).toContain("min-h-64");
+    expect(textareaElement.className).toContain("max-h-[28rem]");
   });
 
   it("logs the call with the selected status and note, and closes the sheet", async () => {

@@ -1327,6 +1327,10 @@ describe("ResumeReadableSections", () => {
       name: "What Chaim Feldman said",
     });
     await expect.element(note).toBeInTheDocument();
+    const noteElement = await note.element();
+    expect(noteElement.className).toContain("h-[50dvh]");
+    expect(noteElement.className).toContain("min-h-64");
+    expect(noteElement.className).toContain("max-h-[28rem]");
     await note.fill("Warmly recommends him.");
     await screen.getByRole("button", { name: "Save note" }).click();
 
@@ -1366,9 +1370,13 @@ describe("ResumeReadableSections", () => {
       .toBeVisible();
 
     await screen.getByRole("tab", { name: "Write with pen" }).click();
-    await expect
-      .element(screen.getByLabelText("Handwriting canvas"))
-      .toBeVisible();
+    const canvas = screen.getByLabelText("Handwriting canvas");
+    await expect.element(canvas).toBeVisible();
+    const canvasElement = await canvas.element();
+    expect(canvasElement.className).toContain("h-[50dvh]");
+    expect(canvasElement.className).toContain("min-h-64");
+    expect(canvasElement.className).toContain("max-h-[28rem]");
+    expect(canvasElement.className).toContain("touch-none");
     await expect
       .element(screen.getByRole("button", { name: "Save picture" }))
       .toBeVisible();

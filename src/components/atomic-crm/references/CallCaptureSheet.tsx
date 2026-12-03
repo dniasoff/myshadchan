@@ -226,7 +226,7 @@ export const CallCaptureSheet = ({
               value={note}
               onChange={(event) => setNote(event.target.value)}
               rows={5}
-              className="mt-2 field-sizing-fixed h-48 min-h-48 max-h-48 resize-none overflow-y-auto text-base md:h-56 md:min-h-56 md:max-h-56"
+              className="mt-2 field-sizing-fixed h-[50dvh] min-h-64 max-h-[28rem] resize-none overflow-y-auto text-base md:h-96 md:min-h-96 md:max-h-96"
               placeholder={translate("crm.references.call.placeholder", {
                 _: returnFromCall
                   ? "answered call back"
@@ -235,7 +235,7 @@ export const CallCaptureSheet = ({
             />
           </div>
 
-          <div className="flex flex-col gap-2">
+          <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 bg-[var(--glass-bg)] py-2 backdrop-blur">
             {returnFromCall ? (
               <Button
                 type="button"
