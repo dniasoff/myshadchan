@@ -25,6 +25,7 @@ import {
 import type { ReferenceLinkSummary } from "../types";
 import {
   ensurePenPageCount,
+  canReuseSavedPenPages,
   hasPenInk,
   splitStrokeAcrossPages,
   type PenColour,
@@ -247,6 +248,7 @@ export function ReferenceNoteEditor({
         (url) =>
           new Promise<HTMLImageElement>((resolve, reject) => {
             const image = new Image();
+            image.crossOrigin = "anonymous";
             image.onload = () => resolve(image);
             image.onerror = () =>
               reject(new Error("Could not load saved page"));
@@ -596,6 +598,19 @@ export function ReferenceNoteEditor({
   };
   const savePenPictures = async () => {
     const currentPages = pagesRef.current;
+    if (canReuseSavedPenPages(currentPages, paperFiles.length)) {
+      const pageNumbers = paperFiles.map((_, index) => index + 1);
+      setStatus(
+        `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
+      );
+      notify(
+        translate("crm.entity360.resume.readable.noteSaved", {
+          _: "Saved to the call log.",
+        }),
+        { type: "success" },
+      );
+      return;
+    }
     const uploads: Array<
       () => Promise<Awaited<ReturnType<CrmDataProvider["uploadEntityFile"]>>>
     > = [];

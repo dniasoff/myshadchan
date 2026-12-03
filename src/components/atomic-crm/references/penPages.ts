@@ -92,3 +92,19 @@ export function splitStrokeAcrossPages(
 export function hasPenInk(strokes: readonly Stroke[]): boolean {
   return strokes.some((stroke) => stroke.points.length > 0);
 }
+
+/** True when an edit contains no changes that require re-encoding saved pages. */
+export function canReuseSavedPenPages(
+  pages: readonly { strokes: readonly Stroke[]; hasBackground: boolean }[],
+  savedPageCount: number,
+): boolean {
+  if (savedPageCount < 1 || pages.length < savedPageCount) return false;
+  return (
+    pages
+      .slice(0, savedPageCount)
+      .every((page) => page.hasBackground && !hasPenInk(page.strokes)) &&
+    pages
+      .slice(savedPageCount)
+      .every((page) => !page.hasBackground && !hasPenInk(page.strokes))
+  );
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ensurePenPageCount,
+  canReuseSavedPenPages,
   hasPenInk,
   splitStrokeAcrossPages,
   type Point,
@@ -38,6 +39,31 @@ describe("pen pages", () => {
   it("recognizes blank pages without saving them", () => {
     expect(hasPenInk([stroke([])])).toBe(false);
     expect(hasPenInk([stroke([{ x: 1, y: 1, pressure: 0.5 }])])).toBe(true);
+  });
+
+  it("reuses unchanged saved pages instead of re-encoding their backgrounds", () => {
+    expect(
+      canReuseSavedPenPages(
+        [
+          { strokes: [], hasBackground: true },
+          { strokes: [], hasBackground: true },
+          { strokes: [], hasBackground: false },
+        ],
+        2,
+      ),
+    ).toBe(true);
+    expect(
+      canReuseSavedPenPages(
+        [
+          {
+            strokes: [stroke([{ x: 1, y: 1, pressure: 0.5 }])],
+            hasBackground: true,
+          },
+          { strokes: [], hasBackground: true },
+        ],
+        2,
+      ),
+    ).toBe(false);
   });
 
   it("grows through page 3 and up to the 20-page cap", () => {
