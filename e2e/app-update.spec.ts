@@ -5,6 +5,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 test("shows the update bar when version.json reports a newer build", async ({
   page,
   createMember,
+  createSingle,
   signIn,
 }) => {
   const member = await createMember({
@@ -12,6 +13,7 @@ test("shows the update bar when version.json reports a newer build", async ({
     last_name: "Check",
     email: `app-update-${Date.now()}@example.com`,
   });
+  await createSingle({ member, first_name_en: "Version" });
 
   await page.route("**/version.json*", async (route) => {
     await route.fulfill({
