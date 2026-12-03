@@ -11,6 +11,7 @@ import type {
   InboxItem,
   Interaction,
   Resume,
+  ResumePhoto,
   Shidduch,
 } from "../types";
 import {
@@ -60,6 +61,7 @@ type DataProviderHooks = {
   beforeUpdate?: (resource: string, params: unknown) => void;
   afterUpdate?: (resource: string, params: unknown) => void;
   failInboxReadAfterStash?: boolean;
+  visiblePhoto?: ResumePhoto;
 };
 
 /**
@@ -137,7 +139,20 @@ const buildDataProvider = (
       const matches = resumesTable.filter(
         (row) => row.shidduchim_id === filter?.shidduchim_id,
       );
+      if (hooks.visiblePhoto && matches.length === 0) {
+        const resume = {
+          id: hooks.visiblePhoto.resume_id,
+          account_id: 1,
+          created_at: "2026-01-01T00:00:00Z",
+          shidduchim_id: filter?.shidduchim_id,
+        } as Resume;
+        return { data: [resume], total: 1 };
+      }
       return { data: matches, total: matches.length };
+    }
+    if (resource === "resume_photos") {
+      const photos = hooks.visiblePhoto ? [hooks.visiblePhoto] : [];
+      return { data: photos, total: photos.length };
     }
     return { data: [], total: 0 };
   });
@@ -720,7 +735,7 @@ it("automatically promotes the first JPEG/PNG picture when no Photo exists", asy
   );
 });
 
-it("keeps a picture-backed capture with only a WhatsApp footer in Files", async () => {
+it("automatically promotes a footer-only WhatsApp picture when Photo is empty", async () => {
   const picture = {
     title: "resume.jpg",
     type: "image/jpeg",
@@ -737,10 +752,48 @@ it("keeps a picture-backed capture with only a WhatsApp footer in Files", async 
   await screen.getByRole("button", { name: "resolveAsNewShidduch" }).click();
   await expect.element(screen.getByText("result:new:99")).toBeInTheDocument();
 
+  expect(dataProvider.copyInboxAttachmentToResumePhoto).toHaveBeenCalledWith({
+    shidduchimId: 99,
+    attachment: picture,
+  });
+  expect(dataProvider.update).toHaveBeenCalledWith(
+    "inbox_items",
+    expect.objectContaining({
+      data: expect.objectContaining({
+        resolution_input: expect.objectContaining({
+          picture_photo_created: true,
+          picture_photo_source_path: picture.path,
+        }),
+      }),
+    }),
+  );
+});
+
+it("does not promote a picture when a visible Photo already exists", async () => {
+  const picture = {
+    title: "portrait.jpg",
+    type: "image/jpeg",
+    path: "1/inbox-portrait.jpg",
+    src: "https://example.test/portrait.jpg",
+  };
+  const item = buildItem({ attachments: [picture] });
+  const { screen, dataProvider } = await renderProbe(item, {}, undefined, {
+    visiblePhoto: {
+      id: 12,
+      resume_id: 1,
+      path: "7/photos/shared/99/existing.jpg",
+      visibility: "shared",
+      hidden_at: null,
+    } as ResumePhoto,
+  });
+
+  await screen.getByRole("button", { name: "resolveAsNewShidduch" }).click();
+  await expect.element(screen.getByText("result:new:99")).toBeInTheDocument();
+
   expect(dataProvider.copyInboxAttachmentToResumePhoto).not.toHaveBeenCalled();
 });
 
-it("records an automatic Photo retry as not promoted when the source Photo is hidden", async () => {
+it("does not restore a hidden Photo during automatic promotion", async () => {
   const picture = {
     title: "portrait.jpg",
     type: "image/jpeg",
@@ -757,8 +810,10 @@ it("records an automatic Photo retry as not promoted when the source Photo is hi
   const copyInboxAttachmentToResumePhoto = vi
     .fn()
     .mockResolvedValue(hiddenPhoto);
+  const restoreResumePhoto = vi.fn();
   const { screen, dataProvider } = await renderProbe(item, {
     copyInboxAttachmentToResumePhoto,
+    restoreResumePhoto,
   });
 
   await screen.getByRole("button", { name: "resolveAsNewShidduch" }).click();
@@ -775,6 +830,7 @@ it("records an automatic Photo retry as not promoted when the source Photo is hi
       }),
     }),
   );
+  expect(restoreResumePhoto).not.toHaveBeenCalled();
 });
 
 describe("useResolveInboxItem — resolveAsNewShidduch resume draft (Story 11.2 review fix, Finding 2 + also-fixes)", () => {
@@ -1234,7 +1290,8 @@ describe("useResolveInboxItem — resolveAsLinkToExisting (AC 5: never a second 
 
   it("Story 10.4: carries inbox attachments into the linked shidduch", async () => {
     const item = buildItem({
-      raw_text: "Chaim Berkowitz",
+      raw_text:
+        "Photo from Ronit\nSent from WhatsApp\nhttps://wa.me/972501234567",
       attachments: [
         {
           title: "resume.pdf",
@@ -1284,6 +1341,10 @@ describe("useResolveInboxItem — resolveAsLinkToExisting (AC 5: never a second 
         sourceInboxItemId: item.id,
       }),
     );
+    expect(dataProvider.copyInboxAttachmentToResumePhoto).toHaveBeenCalledWith({
+      shidduchimId: 42,
+      attachment: item.attachments![1],
+    });
   });
 
   it("fails closed for ambiguous and image-shaped attachments, including missing MIME values", async () => {
