@@ -494,8 +494,9 @@ function WhatsAppTextSource({
               ) : null}
               {hasNoResumeText && !promotedPhotos.has(attachment.path) ? (
                 <p className="mt-2 text-sm text-muted-foreground">
-                  This picture is added to Photo automatically when you file it
-                  and kept in Files too.
+                  {hiddenPhotoIds[attachment.path] != null
+                    ? "This picture was removed from Photo. Use this picture as Photo to restore it; it stays in Files too."
+                    : "This picture is added to Photo automatically when you file it and kept in Files too."}
                 </p>
               ) : null}
             </>
