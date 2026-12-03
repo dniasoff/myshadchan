@@ -93,8 +93,10 @@ describe("reference paper note validation", () => {
         rollbackUpload,
       ),
     ).resolves.toEqual([first, second]);
-    expect(removePrevious[0]).toHaveBeenCalledOnce();
-    expect(removePrevious[1]).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(removePrevious[0]).toHaveBeenCalledOnce();
+      expect(removePrevious[1]).toHaveBeenCalledOnce();
+    });
     expect(rollbackUpload).not.toHaveBeenCalled();
   });
 });

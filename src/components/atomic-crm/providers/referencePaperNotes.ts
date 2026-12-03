@@ -77,15 +77,19 @@ export async function replaceReferencePaperFiles(
     throw error;
   }
 
-  for (const remove of removePrevious) {
-    try {
-      await remove();
-    } catch (cleanupError) {
-      console.error(
-        "Reference paper pages cleanup failed; keeping replacements",
-        cleanupError,
-      );
-    }
-  }
+  // Cleanup is deliberately detached from the save result. The new batch is
+  // authoritative as soon as every upload succeeds; waiting for sequential
+  // storage deletes makes an otherwise successful edit look like it failed.
+  void Promise.allSettled(removePrevious.map((remove) => remove())).then(
+    (results) => {
+      results.forEach((result) => {
+        if (result.status === "rejected")
+          console.error(
+            "Reference paper pages cleanup failed; keeping replacements",
+            result.reason,
+          );
+      });
+    },
+  );
   return uploaded;
 }
