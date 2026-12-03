@@ -170,8 +170,13 @@ export function ReferenceNoteEditor({
   const [pageHydrationError, setPageHydrationError] = useState(false);
   const [status, setStatus] = useState("");
   const [pendingLargeFile, setPendingLargeFile] = useState<File | null>(null);
-  const { paperFile, paperFiles, paperUrls, refetchPaperFiles } =
-    useReferencePaperNote(link, open);
+  const {
+    paperFile,
+    paperFiles,
+    paperUrls,
+    publishPaperFiles,
+    refetchPaperFiles,
+  } = useReferencePaperNote(link, open);
 
   const setPages = useCallback((update: (current: PenPage[]) => PenPage[]) => {
     setPagesState((current) => {
@@ -360,7 +365,7 @@ export function ReferenceNoteEditor({
         link.reference_id,
         "upload",
       );
-      await replaceReferencePaperFiles(
+      const uploaded = await replaceReferencePaperFiles(
         [
           () =>
             dataProvider.uploadEntityFile({
@@ -380,7 +385,7 @@ export function ReferenceNoteEditor({
             storagePath: uploaded.storage_path,
           }),
       );
-      await refetchPaperFiles();
+      publishPaperFiles(uploaded);
       finishSave();
       setPendingLargeFile(null);
     } catch (error) {
@@ -653,12 +658,16 @@ export function ReferenceNoteEditor({
     if (uploads.length === 0) return;
     setIsSaving(true);
     try {
-      await replaceReferencePaperFiles(uploads, removePrevious, (uploaded) =>
-        dataProvider.deleteEntityFile({
-          id: uploaded.id,
-          storagePath: uploaded.storage_path,
-        }),
+      const uploaded = await replaceReferencePaperFiles(
+        uploads,
+        removePrevious,
+        (uploaded) =>
+          dataProvider.deleteEntityFile({
+            id: uploaded.id,
+            storagePath: uploaded.storage_path,
+          }),
       );
+      publishPaperFiles(uploaded);
       setStatus(
         `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
       );
@@ -984,17 +993,19 @@ export function ReferenceNoteEditor({
             <div className="rounded-md border p-3">
               <p className="mb-2 text-sm font-medium">Saved note pictures</p>
               <div className="flex flex-col gap-3">
-                {paperFiles.map((file, index) =>
-                  paperUrls[String(file.id)] ? (
-                    <figure key={file.id} className="rounded border p-2">
-                      <figcaption className="mb-1 text-sm font-medium">
-                        Page {index + 1}
-                      </figcaption>
+                {paperFiles.map((file, index) => (
+                  <figure key={file.id} className="rounded border p-2">
+                    <figcaption className="mb-1 text-sm font-medium">
+                      Page {index + 1}
+                    </figcaption>
+                    {paperUrls[String(file.id)] ? (
                       <img
                         src={paperUrls[String(file.id)]}
                         alt={`Saved paper note Page ${index + 1}`}
                         className="max-h-48 w-full rounded object-contain"
                       />
+                    ) : null}
+                    {paperUrls[String(file.id)] ? (
                       <a
                         href={paperUrls[String(file.id)]}
                         target="_blank"
@@ -1003,9 +1014,9 @@ export function ReferenceNoteEditor({
                       >
                         Show as picture
                       </a>
-                    </figure>
-                  ) : null,
-                )}
+                    ) : null}
+                  </figure>
+                ))}
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {paperFile && isReferenceHandwritingFile(paperFile) ? (

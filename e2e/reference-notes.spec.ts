@@ -292,6 +292,12 @@ test("every reference call opens one picture-only Notes box", async ({
   await expect(savePicturesButton).toBeEnabled();
   await savePicturesButton.click();
   await expect(page.getByRole("status")).toContainText("Saved pages 1, 2.");
+  await expect(
+    page.locator("figure").filter({ hasText: "Page 1" }),
+  ).toHaveCount(1);
+  await expect(
+    page.locator("figure").filter({ hasText: "Page 2" }),
+  ).toHaveCount(1);
   await page.getByRole("button", { name: "Cancel" }).click();
   await page
     .getByRole("button", { name: /Open note for Mrs Devora Gold/ })
@@ -302,6 +308,12 @@ test("every reference call opens one picture-only Notes box", async ({
   await expect(savePicturesButton).toBeEnabled();
   await savePicturesButton.click();
   await expect(page.getByRole("status")).toContainText("Saved pages 1, 2.");
+  await expect(
+    page.locator("figure").filter({ hasText: "Page 1" }),
+  ).toHaveCount(1);
+  await expect(
+    page.locator("figure").filter({ hasText: "Page 2" }),
+  ).toHaveCount(1);
 
   await page.getByRole("tab", { name: "Upload paper notes" }).click();
   await expect(page.getByRole("button", { name: "Files" })).toBeVisible();

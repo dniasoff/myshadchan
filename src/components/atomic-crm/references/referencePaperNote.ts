@@ -2,7 +2,11 @@ import { useDataProvider, useGetList } from "ra-core";
 import { useEffect, useMemo, useState } from "react";
 
 import type { CrmDataProvider } from "../providers/types";
-import type { EntityFileSummary, ReferenceLinkSummary } from "../types";
+import type {
+  EntityFile,
+  EntityFileSummary,
+  ReferenceLinkSummary,
+} from "../types";
 
 export const REFERENCE_PAPER_NOTE_FILE_PREFIX = "reference-paper-note-";
 
@@ -111,10 +115,11 @@ export function useReferencePaperNote(
   paperUrl: string | null;
   paperFiles: EntityFileSummary[];
   paperUrls: Record<string, string>;
+  publishPaperFiles: (files: readonly EntityFile[]) => void;
   refetchPaperFiles: () => Promise<unknown>;
 } {
   const dataProvider = useDataProvider<CrmDataProvider>();
-  const { data: paperFiles = [], refetch: refetchPaperFiles } =
+  const { data: remotePaperFiles = [], refetch: refetchRemotePaperFiles } =
     useGetList<EntityFileSummary>(
       "entity_files_summary",
       {
@@ -124,6 +129,10 @@ export function useReferencePaperNote(
       },
       { enabled },
     );
+  const [publishedPaperFiles, setPublishedPaperFiles] = useState<
+    EntityFileSummary[] | null
+  >(null);
+  const paperFiles = publishedPaperFiles ?? remotePaperFiles;
   const selectedPaperFiles = useMemo(
     () => selectReferencePaperNoteFiles(paperFiles),
     [paperFiles],
@@ -131,6 +140,17 @@ export function useReferencePaperNote(
   const paperFile = selectedPaperFiles[0] ?? null;
   const [paperUrl, setPaperUrl] = useState<string | null>(null);
   const [paperUrls, setPaperUrls] = useState<Record<string, string>>({});
+
+  const publishPaperFiles = (files: readonly EntityFile[]) => {
+    setPublishedPaperFiles(
+      selectReferencePaperNoteFiles(files as readonly EntityFileSummary[]),
+    );
+  };
+
+  const refetchPaperFiles = async () => {
+    setPublishedPaperFiles(null);
+    return refetchRemotePaperFiles();
+  };
 
   useEffect(() => {
     let active = true;
@@ -177,6 +197,7 @@ export function useReferencePaperNote(
     paperUrl,
     paperFiles: selectedPaperFiles,
     paperUrls,
+    publishPaperFiles,
     refetchPaperFiles,
   };
 }
