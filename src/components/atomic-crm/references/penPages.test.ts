@@ -56,7 +56,7 @@ describe("pen pages", () => {
           { strokes: [], hasBackground: true },
           { strokes: [], hasBackground: false },
         ],
-        2,
+        [1, 2],
       ),
     ).toBe(true);
     expect(
@@ -68,7 +68,7 @@ describe("pen pages", () => {
           },
           { strokes: [], hasBackground: true },
         ],
-        2,
+        [1, 2],
       ),
     ).toBe(false);
   });
@@ -95,7 +95,7 @@ describe("pen pages", () => {
       [1],
     );
     expect(secondSave).toEqual([{ strokes: [], hasBackground: true }]);
-    expect(canReuseSavedPenPages(secondSave, 1)).toBe(true);
+    expect(canReuseSavedPenPages(secondSave, [1])).toBe(true);
   });
 
   it("preserves a stroke added after the save snapshot for the next save", () => {
@@ -123,7 +123,7 @@ describe("pen pages", () => {
 
     expect(afterPublish[0].strokes).toHaveLength(1);
     expect(afterPublish[0].strokes[0].points[0].x).toBe(24);
-    expect(canReuseSavedPenPages(afterPublish, 1)).toBe(false);
+    expect(canReuseSavedPenPages(afterPublish, [1])).toBe(false);
 
     const nextSave = normalizePublishedPenPages(afterPublish, [1]);
     expect(nextSave).toEqual([{ strokes: [], hasBackground: true }]);
@@ -208,10 +208,23 @@ describe("pen pages", () => {
       { strokes: [], hasBackground: false },
       { strokes: [], hasBackground: true },
     ]);
-    expect(canReuseSavedPenPages(saved, 2)).toBe(false);
+    expect(canReuseSavedPenPages(saved, [1, 3])).toBe(true);
 
     const reopenedAndSaved = normalizePublishedPenPages(saved, [1, 3]);
     expect(reopenedAndSaved).toEqual(saved);
+  });
+
+  it("reuses unchanged pages when a saved batch has a middle-page gap", () => {
+    expect(
+      canReuseSavedPenPages(
+        [
+          { strokes: [], hasBackground: true },
+          { strokes: [], hasBackground: false },
+          { strokes: [], hasBackground: true },
+        ],
+        [1, 3],
+      ),
+    ).toBe(true);
   });
 
   it("grows through page 3 and up to the 20-page cap", () => {

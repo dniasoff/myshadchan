@@ -7,6 +7,7 @@ import type {
   EntityFileSummary,
   ReferenceLinkSummary,
 } from "../types";
+import { MAX_PEN_PAGES } from "./penPages";
 
 export const REFERENCE_PAPER_NOTE_FILE_PREFIX = "reference-paper-note-";
 
@@ -49,7 +50,12 @@ export function referencePaperNotePageNumber(
   const match = file.file_name.match(/-page-(\d+)(?:\.[^.]+)?$/iu);
   if (!match) return null;
   const page = Number(match[1]);
-  return page > 0 ? page : null;
+  return Number.isFinite(page) &&
+    Number.isSafeInteger(page) &&
+    page > 0 &&
+    page <= MAX_PEN_PAGES
+    ? page
+    : null;
 }
 
 function batchTimestamp(file: EntityFileSummary): number | null {
@@ -100,6 +106,7 @@ export function selectReferencePaperNotePageSlots(
   const slots: Array<EntityFileSummary | null> = [];
   selected.forEach((file, index) => {
     const page = referencePaperNotePageNumber(file) ?? index + 1;
+    if (page > MAX_PEN_PAGES) return;
     while (slots.length < page) slots.push(null);
     slots[page - 1] = file;
   });
@@ -132,6 +139,7 @@ export function useReferencePaperNote(
   paperFile: EntityFileSummary | null;
   paperUrl: string | null;
   paperFiles: EntityFileSummary[];
+  paperNoteFiles: EntityFileSummary[];
   paperUrls: Record<string, string>;
   publishPaperFiles: (files: readonly EntityFile[]) => void;
   refetchPaperFiles: () => Promise<unknown>;
@@ -155,14 +163,24 @@ export function useReferencePaperNote(
     () => selectReferencePaperNoteFiles(paperFiles),
     [paperFiles],
   );
+  const paperNoteFiles = useMemo(
+    () => paperFiles.filter(isReferencePaperNoteFile),
+    [paperFiles],
+  );
   const paperFile = selectedPaperFiles[0] ?? null;
   const [paperUrl, setPaperUrl] = useState<string | null>(null);
   const [paperUrls, setPaperUrls] = useState<Record<string, string>>({});
 
   const publishPaperFiles = (files: readonly EntityFile[]) => {
-    setPublishedPaperFiles(
-      selectReferencePaperNoteFiles(files as readonly EntityFileSummary[]),
-    );
+    setPublishedPaperFiles((current) => {
+      const existing = current ?? paperFiles;
+      const byId = new Map(
+        existing.map((file) => [String(file.id), file] as const),
+      );
+      for (const file of files)
+        byId.set(String(file.id), file as EntityFileSummary);
+      return [...byId.values()];
+    });
   };
 
   const refetchPaperFiles = async () => {
@@ -214,6 +232,7 @@ export function useReferencePaperNote(
     paperFile,
     paperUrl,
     paperFiles: selectedPaperFiles,
+    paperNoteFiles,
     paperUrls,
     publishPaperFiles,
     refetchPaperFiles,

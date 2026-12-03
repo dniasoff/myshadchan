@@ -18,6 +18,7 @@ import type { CrmDataProvider } from "../providers/types";
 import {
   REFERENCE_PAPER_ACCEPT,
   REFERENCE_PAPER_MAX_BYTES,
+  deleteReferencePaperFiles,
   replaceReferencePaperFiles,
   validateReferencePaperImage,
   validateReferencePaperImageType,
@@ -28,6 +29,7 @@ import {
   ensurePenPageCount,
   canReuseSavedPenPages,
   hasPenInk,
+  MAX_PEN_PAGES,
   normalizePublishedPenPages,
   splitStrokeAcrossPages,
   type PenColour,
@@ -53,7 +55,6 @@ type ActivePointer = {
   thickness: PenThickness;
 };
 
-const MAX_PEN_PAGES = 20;
 const PEN_PAGE_MARGIN = 72;
 const PEN_COLOURS: readonly { label: string; value: PenColour }[] = [
   { label: "Black", value: "#111827" },
@@ -163,6 +164,7 @@ export function ReferenceNoteEditor({
   const backgroundImagesRef = useRef<Array<HTMLImageElement | null>>([]);
   const pagesRef = useRef<PenPage[]>([emptyPage()]);
   const isSavingRef = useRef(false);
+  const clearRequestedRef = useRef(false);
   const noteDirty = useRef(false);
   const [note, setNote] = useState(link.what_they_said ?? "");
   const [mode, setMode] = useState<NoteEntryMode>("type");
@@ -178,10 +180,15 @@ export function ReferenceNoteEditor({
   const {
     paperFile,
     paperFiles,
+    paperNoteFiles,
     paperUrls,
     publishPaperFiles,
     refetchPaperFiles,
   } = useReferencePaperNote(link, open);
+
+  useEffect(() => {
+    if (!open) clearRequestedRef.current = false;
+  }, [open]);
 
   const setPages = useCallback((update: (current: PenPage[]) => PenPage[]) => {
     setPagesState((current) => {
@@ -367,13 +374,28 @@ export function ReferenceNoteEditor({
     }
   };
 
-  const removePrevious = paperFiles.map(
+  const removePrevious = paperNoteFiles.map(
     (file) => () =>
       dataProvider.deleteEntityFile({
         id: file.id,
         storagePath: file.storage_path,
       }),
   );
+  const deleteAllPaperNoteFiles = async () => {
+    let deleteError: unknown = null;
+    try {
+      await deleteReferencePaperFiles(paperNoteFiles, (file) =>
+        dataProvider.deleteEntityFile({
+          id: file.id,
+          storagePath: file.storage_path,
+        }),
+      );
+    } catch (error) {
+      deleteError = error;
+    }
+    await refetchPaperFiles();
+    if (deleteError) throw deleteError;
+  };
   const savePicture = async (file: File) => {
     const validationError = validateReferencePaperImage(file);
     if (validationError) {
@@ -454,15 +476,10 @@ export function ReferenceNoteEditor({
     }
   };
   const deletePicture = async () => {
-    if (paperFiles.length === 0) return;
+    if (paperNoteFiles.length === 0) return;
     setIsSaving(true);
     try {
-      for (const file of paperFiles)
-        await dataProvider.deleteEntityFile({
-          id: file.id,
-          storagePath: file.storage_path,
-        });
-      await refetchPaperFiles();
+      await deleteAllPaperNoteFiles();
       finishSave();
     } catch (error) {
       notify(
@@ -624,6 +641,7 @@ export function ReferenceNoteEditor({
   };
   const clear = () => {
     if (!canEditPenPages(isSavingRef.current)) return;
+    clearRequestedRef.current = true;
     backgroundImagesRef.current[activePage] = null;
     setPages((current) =>
       current.map((page, index) => (index === activePage ? emptyPage() : page)),
@@ -643,10 +661,12 @@ export function ReferenceNoteEditor({
       })),
     }));
     try {
-      if (canReuseSavedPenPages(snapshotPages, paperFiles.length)) {
-        const pageNumbers = paperFiles.map(
-          (file, index) => referencePaperNotePageNumber(file) ?? index + 1,
-        );
+      const savedPageSlots = selectReferencePaperNotePageSlots(paperFiles);
+      const savedPageNumbers = savedPageSlots.flatMap((file, index) =>
+        file ? [index + 1] : [],
+      );
+      if (canReuseSavedPenPages(snapshotPages, savedPageNumbers)) {
+        const pageNumbers = savedPageNumbers;
         setStatus(
           `Saved page${pageNumbers.length === 1 ? "" : "s"} ${pageNumbers.join(", ")}.`,
         );
@@ -698,6 +718,12 @@ export function ReferenceNoteEditor({
         );
       }
       if (uploads.length === 0) {
+        if (clearRequestedRef.current && paperNoteFiles.length > 0) {
+          await deleteAllPaperNoteFiles();
+          clearRequestedRef.current = false;
+          finishSave();
+          return;
+        }
         setStatus("There are no pen marks to save.");
         return;
       }
@@ -711,6 +737,7 @@ export function ReferenceNoteEditor({
           }),
       );
       publishPaperFiles(uploaded);
+      clearRequestedRef.current = false;
       setPages((current) =>
         normalizePublishedPenPages(current, pageNumbers, snapshotPages),
       );
@@ -742,6 +769,7 @@ export function ReferenceNoteEditor({
   };
   const cancel = () => {
     noteDirty.current = false;
+    clearRequestedRef.current = false;
     setPendingLargeFile(null);
     setStatus("");
     onOpenChange(false);

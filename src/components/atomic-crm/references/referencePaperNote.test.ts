@@ -90,6 +90,22 @@ describe("reference paper note file selection", () => {
     ]);
   });
 
+  it("bounds untrusted page suffixes without allocating huge slot arrays", () => {
+    const hugePage = file({
+      file_name:
+        "reference-paper-note-handwriting-42-9-page-999999999999999999999999.png",
+    });
+    const infinityPage = file({
+      id: 2,
+      file_name: "reference-paper-note-handwriting-42-9-page-Infinity.png",
+    });
+
+    expect(selectReferencePaperNotePageSlots([hugePage])).toEqual([hugePage]);
+    expect(selectReferencePaperNotePageSlots([infinityPage])).toEqual([
+      infinityPage,
+    ]);
+  });
+
   it("treats the newest replacement batch as authoritative if old pages remain", () => {
     const oldPageOne = file({
       id: 21,

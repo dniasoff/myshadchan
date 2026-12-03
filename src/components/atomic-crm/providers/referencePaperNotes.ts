@@ -93,3 +93,19 @@ export async function replaceReferencePaperFiles(
   );
   return uploaded;
 }
+
+/** Delete every page in a paper-note batch set, reporting any partial failure. */
+export async function deleteReferencePaperFiles(
+  files: readonly Pick<EntityFile, "id" | "storage_path">[],
+  remove: (file: Pick<EntityFile, "id" | "storage_path">) => Promise<void>,
+): Promise<void> {
+  const results = await Promise.allSettled(files.map((file) => remove(file)));
+  const failures = results.filter((result) => result.status === "rejected");
+  if (failures.length > 0) {
+    throw new Error(
+      failures.length === 1
+        ? "We could not delete this picture. Some saved pages remain. Try again."
+        : `We could not delete ${failures.length} saved pictures. Some pages remain. Try again.`,
+    );
+  }
+}

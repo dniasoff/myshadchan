@@ -7,6 +7,8 @@ export type Stroke = {
   points: Point[];
 };
 
+export const MAX_PEN_PAGES = 20;
+
 /** Return the page count needed for a requested page, or null at the cap. */
 export function ensurePenPageCount(
   currentPageCount: number,
@@ -174,15 +176,21 @@ export function normalizePublishedPenPages<
 /** True when an edit contains no changes that require re-encoding saved pages. */
 export function canReuseSavedPenPages(
   pages: readonly { strokes: readonly Stroke[]; hasBackground: boolean }[],
-  savedPageCount: number,
+  savedPageNumbers: readonly number[],
 ): boolean {
-  if (savedPageCount < 1 || pages.length < savedPageCount) return false;
-  return (
-    pages
-      .slice(0, savedPageCount)
-      .every((page) => page.hasBackground && !hasPenInk(page.strokes)) &&
-    pages
-      .slice(savedPageCount)
-      .every((page) => !page.hasBackground && !hasPenInk(page.strokes))
+  const saved = new Set(
+    savedPageNumbers.filter(
+      (page) =>
+        Number.isSafeInteger(page) && page >= 1 && page <= MAX_PEN_PAGES,
+    ),
   );
+  if (saved.size === 0) return false;
+  const highestSavedPage = Math.max(...saved);
+  if (pages.length < highestSavedPage) return false;
+  return pages.every((page, index) => {
+    const isSavedPage = saved.has(index + 1);
+    return isSavedPage
+      ? page.hasBackground && !hasPenInk(page.strokes)
+      : !page.hasBackground && !hasPenInk(page.strokes);
+  });
 }

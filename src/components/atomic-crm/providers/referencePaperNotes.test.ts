@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   REFERENCE_PAPER_MAX_BYTES,
+  deleteReferencePaperFiles,
   replaceReferencePaperFiles,
   replaceReferencePaperFile,
   validateReferencePaperImage,
@@ -98,5 +99,46 @@ describe("reference paper note validation", () => {
       expect(removePrevious[1]).toHaveBeenCalledOnce();
     });
     expect(rollbackUpload).not.toHaveBeenCalled();
+  });
+
+  it("attempts every page concurrently and reports partial delete failure", async () => {
+    const files = [
+      { id: 1, storage_path: "page-1.png" },
+      { id: 2, storage_path: "page-2.png" },
+      { id: 3, storage_path: "page-3.png" },
+    ];
+    let active = 0;
+    let peak = 0;
+    const remove = vi.fn().mockImplementation(async (file) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await Promise.resolve();
+      active -= 1;
+      if (file.id === 2) throw new Error("page 2 failed");
+    });
+
+    await expect(deleteReferencePaperFiles(files, remove)).rejects.toThrow(
+      "Some saved pages remain",
+    );
+    expect(remove).toHaveBeenCalledTimes(3);
+    expect(peak).toBe(3);
+  });
+
+  it("supports clearing both single-page and multi-page saved batches", async () => {
+    const remove = vi.fn().mockResolvedValue(undefined);
+    const singlePage = [{ id: 11, storage_path: "single-page.png" }];
+    const multiPage = [
+      { id: 21, storage_path: "page-1.png" },
+      { id: 22, storage_path: "page-2.png" },
+      { id: 23, storage_path: "page-3.png" },
+    ];
+
+    await expect(deleteReferencePaperFiles(singlePage, remove)).resolves.toBe(
+      undefined,
+    );
+    await expect(deleteReferencePaperFiles(multiPage, remove)).resolves.toBe(
+      undefined,
+    );
+    expect(remove).toHaveBeenCalledTimes(4);
   });
 });
